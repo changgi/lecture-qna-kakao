@@ -1,0 +1,26 @@
+{
+  "name": "lecture-qna-kakao",
+  "version": "1.0.0",
+  "private": true,
+  "description": "강연 실시간 Q&A — 카카오톡 채널 스킬 API + 카톡 UI 실시간 보드 + 강사 답변 콘솔",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "next lint",
+    "e2e": "node scripts/e2e.mjs"
+  },
+  "dependencies": {
+    "next": "^15.0.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.6.0"
+  }
+}
