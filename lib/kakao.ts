@@ -33,6 +33,14 @@ export interface ListCardItem {
   messageText?: string;
 }
 
+/** 제목이 잘릴 때 단어 중간에서 끊기지 않도록 */
+function clipTitle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return space > max * 0.6 ? cut.slice(0, space) : cut;
+}
+
 export function listCard(
   title: string,
   items: ListCardItem[],
@@ -42,7 +50,7 @@ export function listCard(
   const card: Record<string, unknown> = {
     header: { title },
     items: items.slice(0, 5).map((it) => ({
-      title: it.title.slice(0, 45),
+      title: clipTitle(it.title, 58),
       description: (it.description ?? '').slice(0, 120),
       action: 'message',
       messageText: it.messageText ?? it.title,
