@@ -80,6 +80,9 @@ function FaqMessage({
   onToggle: () => void;
 }) {
   const topic = TOPIC_MAP[faq.topic];
+  const PREVIEW = 118;
+  const preview =
+    faq.a.length > PREVIEW ? `${faq.a.slice(0, PREVIEW).trimEnd()}…` : faq.a;
   return (
     <div className="msg">
       <div className="avatar faq" aria-hidden="true">
@@ -94,7 +97,7 @@ function FaqMessage({
           <div className="bubble faq-q">{faq.q}</div>
         </div>
         <div className="bubble-row">
-          <div className={`bubble a ${expanded ? '' : 'clamped'}`}>
+          <div className="bubble a">
             {expanded ? (
               <>
                 {faq.a}
@@ -103,7 +106,7 @@ function FaqMessage({
                 </div>
               </>
             ) : (
-              faq.a
+              preview
             )}
           </div>
         </div>
@@ -208,6 +211,7 @@ export default function ChatBoard() {
   const [highlight, setHighlight] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<string>('');
   const [dday, setDday] = useState<string>('');
+  const [origin, setOrigin] = useState('');
   const [dayLabel, setDayLabel] = useState<string>('');
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -232,6 +236,7 @@ export default function ChatBoard() {
 
   useEffect(() => {
     setMine(readMine());
+    setOrigin(window.location.origin);
     void load();
     const timer = window.setInterval(load, 4000);
     return () => window.clearInterval(timer);
@@ -263,11 +268,12 @@ export default function ChatBoard() {
 
   useEffect(() => {
     const el = bodyRef.current;
-    if (!el) return;
-    if (pinnedBottom.current) {
+    if (!el || !pinnedBottom.current) return;
+    const id = window.setTimeout(() => {
       el.scrollTop = el.scrollHeight;
-    }
-  }, [visibleItems.length, tab, topic]);
+    }, 80);
+    return () => window.clearTimeout(id);
+  }, [items, tab, topic]);
 
   const onScroll = () => {
     const el = bodyRef.current;
@@ -328,7 +334,7 @@ export default function ChatBoard() {
     }
   };
 
-  const boardUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const boardUrl = origin;
 
   return (
     <div className="shell">
@@ -426,8 +432,8 @@ export default function ChatBoard() {
               <span className="live-tag">
                 <span className="dot-live pulse" aria-hidden="true" /> LIVE
               </span>
-              AI 1차 답변 · 강사 추가 답변
-              {updatedAt ? ` · ${updatedAt} 갱신` : ''}
+              <span className="head-sub">AI 1차 답변 · 강사 추가 답변</span>
+              {updatedAt ? <span className="head-updated">· {updatedAt} 갱신</span> : null}
             </p>
           </div>
           <button

@@ -370,6 +370,20 @@ a {
   display: flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.head-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.head-updated {
+  flex: 0 0 auto;
 }
 
 .live-tag {
@@ -1483,6 +1497,15 @@ body.proj .toolbar-hint {
 
   .chat-head {
     padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .head-updated {
+    display: none;
+  }
+
+  .chat-title h1 {
+    font-size: 15px;
   }
 
   .toggle-btn span {
