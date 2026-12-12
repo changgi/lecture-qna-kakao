@@ -185,6 +185,23 @@ export async function listUserQuestions(userKey: string, limit = 5): Promise<Que
   return found.filter((q): q is Question => Boolean(q));
 }
 
+/** 보드 초기화(데모 데이터 정리) — 강사 전용 */
+export async function clearAll(): Promise<void> {
+  if (backendName() === 'memory') {
+    mem.items.clear();
+    mem.userLists.clear();
+    mem.userTopics.clear();
+    mem.seq = 0;
+    mem.version += 1;
+    return;
+  }
+  await redis([
+    ['DEL', K.hash],
+    ['DEL', K.index],
+    ['INCR', K.version],
+  ]);
+}
+
 export async function stats(): Promise<{
   backend: BackendName;
   total: number;

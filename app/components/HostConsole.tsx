@@ -80,6 +80,20 @@ export default function HostConsole() {
     setPin('');
   };
 
+  const clearBoard = async () => {
+    const ok = window.confirm(
+      '보드의 모든 질문과 답변을 삭제합니다. 되돌릴 수 없습니다. 강연 시작 전 정리할 때만 사용하세요. 계속할까요?'
+    );
+    if (!ok) return;
+    const res = await fetch('/api/questions', { method: 'DELETE' });
+    if (res.ok) {
+      setItems([]);
+      setToast('보드를 비웠습니다.');
+    } else {
+      setToast('비우기에 실패했습니다.');
+    }
+  };
+
   const save = async (q: Question) => {
     const text = (drafts[q.id] ?? q.instructor?.text ?? '').trim();
     if (!text) {
@@ -206,6 +220,9 @@ export default function HostConsole() {
         <a className="btn" href="/" target="_blank" rel="noreferrer">
           보드 보기 ↗
         </a>
+        <button type="button" className="btn" onClick={() => void clearBoard()}>
+          보드 비우기
+        </button>
         <button type="button" className="btn" onClick={() => void logout()}>
           나가기
         </button>

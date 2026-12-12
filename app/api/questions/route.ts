@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { answerQuestion } from '@/lib/answer';
 import { anonNickname } from '@/lib/kakao';
-import { listQuestions, nextId, saveQuestion, stats, getVersion } from '@/lib/store';
+import { listQuestions, nextId, saveQuestion, stats, getVersion, clearAll } from '@/lib/store';
+import { isHostRequest } from '@/lib/auth';
 import { isTopicId, TOPICS } from '@/lib/topics';
 import type { Question, TopicId } from '@/lib/types';
 import { createHash } from 'node:crypto';
@@ -83,4 +84,13 @@ export async function POST(req: Request) {
   await saveQuestion(question);
 
   return NextResponse.json({ question }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
+}
+
+/** 보드 전체 비우기(강사 전용) — 강연 시작 전 데모 데이터 정리 */
+export async function DELETE(req: Request) {
+  if (!isHostRequest(req)) {
+    return NextResponse.json({ error: '강사 인증이 필요합니다.' }, { status: 401 });
+  }
+  await clearAll();
+  return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
 }
