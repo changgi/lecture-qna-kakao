@@ -12,6 +12,7 @@ import {
   hashUser,
   simpleText,
   topicCard,
+  welcomeCard,
   type SkillResponse,
 } from '@/lib/kakao';
 import { getUserTopic, listUserQuestions, nextId, saveQuestion, setUserTopic } from '@/lib/store';
@@ -122,7 +123,7 @@ async function handle(
 
   // ③ 인사·도움말
   if (!utterance || /^(시작|안녕|안녕하세요|하이|hello|hi|help|도움말|\?)$/i.test(utterance)) {
-    return topicCard(TOPICS, base);
+    return welcomeCard(TOPICS, base);
   }
 
   // ④ 예상 Q&A 항목 선택 — "예상Q&A fiu-1" (목록보다 먼저 판정)

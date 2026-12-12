@@ -112,6 +112,34 @@ export function topicCard(topics: Topic[], baseUrl: string): SkillResponse {
   );
 }
 
+/* ── 첫 진입 인사 카드 ───────────────────────────────────────────────── */
+
+/**
+ * 채널 첫 진입(웰컴)·인사 — 인사말 3줄과 주제 카드를 한 응답에 담고 바로가기 버튼을 붙인다.
+ * 카톡 응답은 outputs 최대 3개·quickReplies 최대 10개까지 허용된다.
+ */
+export function welcomeCard(topics: Topic[], baseUrl: string): SkillResponse {
+  const greeting = [
+    '안녕하세요. 송창기 강사의 「강연 실시간 Q&A」입니다.',
+    '궁금한 점을 이 채팅창에 그대로 보내 주세요. AI가 바로 1차 답변을 드리고, 강사가 확인해 추가 답변을 답니다.',
+    '아래에서 강연 주제를 고르시거나, 예상 Q&A · 실시간 질문 보드 · 실습 자료를 바로 여실 수 있습니다.',
+  ].join('\n');
+
+  const themed = topicCard(topics, baseUrl);
+  return {
+    version: '2.0',
+    template: {
+      outputs: [{ simpleText: { text: greeting } }, ...themed.template.outputs],
+      quickReplies: [
+        { action: 'message', label: '예상 Q&A 보기', messageText: '예상 Q&A' },
+        { action: 'webLink', label: '실시간 질문 보드', webLinkUrl: baseUrl },
+        { action: 'message', label: '강연 실습 파일', messageText: '강연 실습 파일' },
+        { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
+      ],
+    },
+  };
+}
+
 /* ── 예상 Q&A 카드 ───────────────────────────────────────────────────── */
 
 export const FAQ_PREFIX = '예상Q&A ';
