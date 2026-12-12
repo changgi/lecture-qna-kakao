@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import { FAQ, TOPICS } from '@/lib/topics';
 
 export const metadata: Metadata = {
@@ -8,8 +9,11 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic';
 
-export default function SetupPage() {
-  const origin = process.env.NEXT_PUBLIC_BASE_URL || 'https://이-배포-주소';
+export default async function SetupPage() {
+  const h = await headers();
+  const host = h.get('host') ?? 'localhost:3000';
+  const proto = /^(localhost|127\.)/.test(host) ? 'http' : 'https';
+  const origin = (process.env.NEXT_PUBLIC_BASE_URL || `${proto}://${host}`).replace(/\/$/, '');
   return (
     <div className="doc-page">
       <p className="doc-eyebrow">SETUP · 카카오 i 오픈빌더</p>

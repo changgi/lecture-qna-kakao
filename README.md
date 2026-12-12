@@ -4,9 +4,22 @@
 채팅방 UI**로 질문·답변을 실시간으로 보며, **강사(송창기)가 추가 답변**을 달아 다시 카톡 `내 질문
 확인`에서 확인할 수 있는 시스템입니다.
 
-- 라이브: `https://lecture-qna-kakao.vercel.app` (배포 후 갱신)
+- 라이브: **https://lecture-qna-kakao.vercel.app**
 - 카톡 스킬: `POST /api/kakao/skill` · `GET /api/kakao/skill`
 - 보드: `/` · 강사 콘솔: `/host` · 연동 안내: `/setup`
+
+![보드 데스크톱](screenshots/board-desktop-1440.png)
+
+## 화면
+
+| 파일 | 내용 |
+| --- | --- |
+| `screenshots/board-desktop-1440.png` | 1440 데스크톱 보드 — 좌측 강연 패널 + 카톡 채팅방 |
+| `screenshots/board-mobile-390.png` | 390 모바일 보드 — 전체 화면 채팅 |
+| `screenshots/projector-1440.png` | 강연장 프로젝터 모드 (큰 글씨·다크) |
+| `screenshots/board-faq-390.png` | 「예상 Q&A」 탭 |
+| `screenshots/host-console-1440.png` | 강사 답변 콘솔 (PIN 로그인 후) |
+| `screenshots/setup-1440.png` | 카카오 채널 연동 안내 |
 
 ## 무엇이 들어 있나
 
@@ -93,6 +106,17 @@ node scripts/e2e.mjs http://127.0.0.1:3000
 - 카카오 `userRequest.user.id` 원문은 저장하지 않고 **SHA-256 해시 앞 16자리**만 보관합니다.
 - 보드에는 해시에서 만든 **익명 닉네임**(예: `단단한 연필`)만 표시합니다.
 - 질문 원문 외의 개인정보는 수집하지 않고, 강사 콘솔은 PIN 세션 없이는 읽기/쓰기가 모두 401입니다.
+
+## 배포·운영 메모
+
+- Vercel 프로젝트 `lecture-qna-kakao` (팀 `changgi's projects`) · GitHub `changgi/lecture-qna-kakao` `main` 자동 배포.
+- 환경변수: `HOST_PIN`(기본 1212 → 강연 전 변경 권장), `HOST_SECRET`(세션 서명). 스토리지는 Vercel Storage 로 연결한
+  Upstash for Redis(`upstash-kv-almond-pillow`, Free)를 사용하며 `KV_REST_API_URL`·`KV_REST_API_TOKEN` 이 자동 주입됩니다.
+- 이 Redis 는 `korea-archive-mcp` 와 공유합니다. 이 앱은 `lq:` 접두사만 쓰므로 데이터는 섮이지 않지만,
+  무료 플랜 명령 한도(10,000/일)를 함께 쓰므로 강연 당일 전에 한 번 확인하는 것이 좋습니다.
+  완전히 분리하려면 이 프로젝트 전용 Upstash/Neon 데이터베이스를 만들고 같은 환경변수 이름으로 바꾸면 됩니다.
+- 강연 전 정리: `/host` → 「보드 비우기」 (또는 `DELETE /api/questions`, 강사 세션 필요).
+- 시연용 표본: `node scripts/seed-demo.mjs https://lecture-qna-kakao.vercel.app`.
 
 ## 검증
 

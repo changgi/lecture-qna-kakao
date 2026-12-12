@@ -10,4 +10,3 @@ out/
 next-env.d.ts
 tsconfig.tsbuildinfo
 e2e-report.json
-screenshots/*.png
