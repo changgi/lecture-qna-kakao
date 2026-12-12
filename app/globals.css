@@ -1032,6 +1032,19 @@ body.proj .notice b {
   color: #3a2f00;
 }
 
+body.proj .more-btn {
+  color: #9dc0ff;
+}
+
+body.proj .tip-inline {
+  background: #16283f;
+  color: #cfe0f5;
+}
+
+body.proj .tip-inline b {
+  color: #9dc0ff;
+}
+
 body.proj .composer {
   display: none;
 }

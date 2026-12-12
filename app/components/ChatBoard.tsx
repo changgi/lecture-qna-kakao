@@ -266,12 +266,21 @@ export default function ChatBoard() {
 
   const pinned = useMemo(() => items.filter((q) => q.pinned).slice(-1)[0], [items]);
 
-  useEffect(() => {
+  const fromTop = () => {
     const el = bodyRef.current;
-    if (!el || !pinnedBottom.current) return;
-    const id = window.setTimeout(() => {
+    if (!el) return;
+    el.style.scrollBehavior = 'auto';
+    el.scrollTop = el.scrollHeight;
+    window.setTimeout(() => {
+      if (!pinnedBottom.current) return;
       el.scrollTop = el.scrollHeight;
-    }, 80);
+      el.style.scrollBehavior = '';
+    }, 320);
+  };
+
+  useEffect(() => {
+    if (!pinnedBottom.current) return;
+    const id = window.setTimeout(fromTop, 80);
     return () => window.clearTimeout(id);
   }, [items, tab, topic]);
 
