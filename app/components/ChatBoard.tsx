@@ -9,6 +9,8 @@ type Tab = 'all' | 'faq' | 'live';
 interface ApiResponse {
   items: Question[];
   stats: { backend: string; total: number; answered: number; byTopic: Record<string, number> };
+  v?: string;
+  unchanged?: boolean;
   serverTime: string;
 }
 
@@ -210,12 +212,16 @@ export default function ChatBoard() {
 
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const pinnedBottom = useRef(true);
+  const vRef = useRef('');
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/api/questions', { cache: 'no-store' });
+      const url = vRef.current ? `/api/questions?since=${encodeURIComponent(vRef.current)}` : '/api/questions';
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) return;
       const data = (await res.json()) as ApiResponse;
+      if (data.unchanged) return;
+      if (data.v) vRef.current = data.v;
       setItems(data.items);
       setStats(data.stats);
       setUpdatedAt(new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }));
@@ -227,7 +233,7 @@ export default function ChatBoard() {
   useEffect(() => {
     setMine(readMine());
     void load();
-    const timer = window.setInterval(load, 3000);
+    const timer = window.setInterval(load, 4000);
     return () => window.clearInterval(timer);
   }, [load]);
 

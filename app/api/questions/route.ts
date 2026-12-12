@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { answerQuestion } from '@/lib/answer';
 import { anonNickname } from '@/lib/kakao';
-import { listQuestions, nextId, saveQuestion, stats } from '@/lib/store';
+import { listQuestions, nextId, saveQuestion, stats, getVersion } from '@/lib/store';
 import { isTopicId, TOPICS } from '@/lib/topics';
 import type { Question, TopicId } from '@/lib/types';
 import { createHash } from 'node:crypto';
@@ -13,8 +13,19 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const topicParam = url.searchParams.get('topic');
   const limitParam = Number(url.searchParams.get('limit') ?? 300);
+  const since = url.searchParams.get('since');
 
   const topicId: TopicId | undefined = isTopicId(topicParam) ? topicParam : undefined;
+
+  // 폴링 최적화: 버전이 그대로면 본문 없이 알린다(레디스 명령 1회)
+  const version = await getVersion();
+  if (since && since === version && !topicId) {
+    return NextResponse.json(
+      { unchanged: true, v: version, serverTime: new Date().toISOString() },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const [items, s] = await Promise.all([
     listQuestions({ topicId, limit: Number.isFinite(limitParam) ? Math.min(limitParam, 500) : 300 }),
     stats(),
@@ -25,6 +36,7 @@ export async function GET(req: Request) {
       items,
       stats: s,
       topics: TOPICS,
+      v: version,
       serverTime: new Date().toISOString(),
     },
     { headers: { 'Cache-Control': 'no-store' } }

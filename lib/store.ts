@@ -17,6 +17,7 @@ const K = {
   seq: 'lq:seq',
   hash: 'lq:q',
   index: 'lq:idx',
+  version: 'lq:v',
   userList: (u: string) => `lq:u:${u}:qs`,
   userTopic: (u: string) => `lq:u:${u}:topic`,
 };
@@ -50,6 +51,7 @@ async function redis(commands: (string | number)[][]): Promise<RedisReply[]> {
 
 interface MemState {
   seq: number;
+  version: number;
   items: Map<string, Question>;
   userLists: Map<string, string[]>;
   userTopics: Map<string, TopicId>;
@@ -60,6 +62,7 @@ const mem: MemState =
   globalForStore.__lqMemory ??
   (globalForStore.__lqMemory = {
     seq: 0,
+    version: 0,
     items: new Map(),
     userLists: new Map(),
     userTopics: new Map(),
@@ -79,6 +82,7 @@ export async function nextId(): Promise<string> {
 export async function saveQuestion(q: Question): Promise<void> {
   if (backendName() === 'memory') {
     mem.items.set(q.id, q);
+    mem.version += 1;
     const list = mem.userLists.get(q.userKey) ?? [];
     list.push(q.id);
     mem.userLists.set(q.userKey, list);
@@ -88,7 +92,15 @@ export async function saveQuestion(q: Question): Promise<void> {
     ['HSET', K.hash, q.id, JSON.stringify(q)],
     ['ZADD', K.index, Date.parse(q.createdAt), q.id],
     ['RPUSH', K.userList(q.userKey), q.id],
+    ['INCR', K.version],
   ]);
+}
+
+/** 보드 폴링 최적화용 버전 — 바뀐 게 없으면 목록을 다시 읽지 않는다 */
+export async function getVersion(): Promise<string> {
+  if (backendName() === 'memory') return String(mem.version);
+  const [r] = await redis([['GET', K.version]]);
+  return String(r?.result ?? '0');
 }
 
 export async function getQuestion(id: string): Promise<Question | null> {
@@ -135,9 +147,13 @@ export async function updateQuestion(
   const next: Question = { ...current, ...patch };
   if (backendName() === 'memory') {
     mem.items.set(id, next);
+    mem.version += 1;
     return next;
   }
-  await redis([['HSET', K.hash, id, JSON.stringify(next)]]);
+  await redis([
+    ['HSET', K.hash, id, JSON.stringify(next)],
+    ['INCR', K.version],
+  ]);
   return next;
 }
 
