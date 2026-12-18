@@ -176,7 +176,7 @@ async function subtopicReply(sub: SubTopic, uid: string, base: string): Promise<
     );
   }
   const card = listCard(
-    `${t.emoji} ${sub.label} · 자주 나오는 질문`,
+    `${t.emoji} ${sub.label}`,
     faqs.map((f) => ({
       title: f.q,
       description: f.summary,
