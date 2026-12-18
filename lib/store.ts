@@ -20,6 +20,7 @@ const K = {
   version: 'lq:v',
   userList: (u: string) => `lq:u:${u}:qs`,
   userTopic: (u: string) => `lq:u:${u}:topic`,
+  userPending: (u: string) => `lq:u:${u}:pending`,
 };
 
 export type BackendName = 'upstash' | 'memory';
@@ -55,6 +56,7 @@ interface MemState {
   items: Map<string, Question>;
   userLists: Map<string, string[]>;
   userTopics: Map<string, TopicId>;
+  userPending: Map<string, string>;
 }
 
 const globalForStore = globalThis as unknown as { __lqMemory?: MemState };
@@ -66,6 +68,7 @@ const mem: MemState =
     items: new Map(),
     userLists: new Map(),
     userTopics: new Map(),
+    userPending: new Map(),
   });
 
 /* ── 공개 API ────────────────────────────────────────────────────────── */
@@ -172,6 +175,32 @@ export async function setUserTopic(userKey: string, topicId: TopicId): Promise<v
   await redis([['SET', K.userTopic(userKey), topicId, 'EX', 60 * 60 * 24 * 7]]);
 }
 
+/**
+ * 강의를 아직 고르지 않은 사용자가 보낸 진짜 질문을 30분간 기억해 둔다.
+ * 강의를 고르면 그 질문에 바로 답하고 보드에 읹명으로 올린다.
+ */
+export async function getPendingQuestion(userKey: string): Promise<string | null> {
+  if (backendName() === 'memory') return mem.userPending.get(userKey) ?? null;
+  const [r] = await redis([['GET', K.userPending(userKey)]]);
+  return typeof r?.result === 'string' && r.result ? r.result : null;
+}
+
+export async function setPendingQuestion(userKey: string, text: string): Promise<void> {
+  if (backendName() === 'memory') {
+    mem.userPending.set(userKey, text);
+    return;
+  }
+  await redis([['SET', K.userPending(userKey), text, 'EX', 60 * 30]]);
+}
+
+export async function clearPendingQuestion(userKey: string): Promise<void> {
+  if (backendName() === 'memory') {
+    mem.userPending.delete(userKey);
+    return;
+  }
+  await redis([['DEL', K.userPending(userKey)]]);
+}
+
 export async function listUserQuestions(userKey: string, limit = 5): Promise<Question[]> {
   let ids: string[] = [];
   if (backendName() === 'memory') {
@@ -191,6 +220,7 @@ export async function clearAll(): Promise<void> {
     mem.items.clear();
     mem.userLists.clear();
     mem.userTopics.clear();
+    mem.userPending.clear();
     mem.seq = 0;
     mem.version += 1;
     return;

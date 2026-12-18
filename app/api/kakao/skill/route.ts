@@ -10,14 +10,26 @@ import {
   faqAnswerQuickReplies,
   faqCard,
   hashUser,
+  lectureQuickReplies,
+  listCard,
   simpleText,
   topicCard,
   welcomeCard,
   type SkillResponse,
 } from '@/lib/kakao';
-import { getUserTopic, listUserQuestions, nextId, saveQuestion, setUserTopic } from '@/lib/store';
-import { FAQ_BY_ID, TOPIC_MAP, TOPICS, faqOfTopic, isTopicId } from '@/lib/topics';
-import type { Question, TopicId } from '@/lib/types';
+import { detectSmallTalk, isGreeting, matchLectureIntent } from '@/lib/smalltalk';
+import {
+  clearPendingQuestion,
+  getPendingQuestion,
+  getUserTopic,
+  listUserQuestions,
+  nextId,
+  saveQuestion,
+  setPendingQuestion,
+  setUserTopic,
+} from '@/lib/store';
+import { FAQ_BY_ID, TOPIC_MAP, TOPICS, faqOfTopic, findSubtopic, isTopicId } from '@/lib/topics';
+import type { Question, SubTopic, TopicId } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 10;
@@ -65,15 +77,22 @@ function collectParams(body: KakaoBody): Record<string, string> {
   return out;
 }
 
-const GREETING = [
-  '안녕하세요. 송창기 강사의 「강연 실시간 Q&A」입니다.',
-  '궁금한 점을 그대로 보내 주시면 AI가 1차 답변을 드리고, 강사가 확인해 추가 답변을 답니다.',
-  '아래에서 강연 주제를 먼저 골라 주세요.',
-].join('\n');
-
-function topicLine(topicId: TopicId): string {
-  const t = TOPIC_MAP[topicId];
-  return `${t.name} (${t.meta})`;
+/** 강의 선택 카드 + 강의 버튼 4개 */
+function lecturePicker(base: string): SkillResponse {
+  const card = topicCard(TOPICS, base);
+  return {
+    version: '2.0',
+    template: {
+      outputs: [
+        { simpleText: { text: '질문할 강의를 먼저 골라 주세요.\n고르시면 그 강의에 맞는 세부 주제 버튼을 보여 드릴게요.' } },
+        ...card.template.outputs,
+      ],
+      quickReplies: [
+        ...lectureQuickReplies(TOPICS),
+        { action: 'webLink', label: '실시간 질문 보드', webLinkUrl: base },
+      ],
+    },
+  };
 }
 
 function formatQuestionForKakao(q: Question, index: number): string {
@@ -86,98 +105,18 @@ function formatQuestionForKakao(q: Question, index: number): string {
   return lines.join('\n');
 }
 
-async function handle(
-  utteranceRaw: string,
-  userId: string,
-  params: Record<string, string>,
-  base: string
+/**
+ * 질문 한 건을 AI 1차 답변 → 저장 → 보드 게시 → 카톡 응답으로 처리한다.
+ * FIU 특강 질문일 때만 강의 포털(kofiu.archives.ai.kr) 링크를 붙인다.
+ */
+async function answerAsQuestion(
+  topicId: TopicId,
+  utterance: string,
+  uid: string,
+  base: string,
+  fromPending = false
 ): Promise<SkillResponse> {
-  const utterance = (utteranceRaw ?? '').trim();
-  const uid = hashUser(userId || 'anonymous');
-  const linked = await getUserTopic(uid);
-
-  // ① 블록 파라미터로 주제가 넘어온 경우 (오픈빌더 버튼 설정)
-  const paramTopic = params.topic;
-  if (isTopicId(paramTopic)) {
-    await setUserTopic(uid, paramTopic);
-    return simpleText(
-      `${topicLine(paramTopic)} 주제로 연결했습니다.\n이제 질문을 그대로 보내 주세요. 「예상 Q&A」를 누르면 자주 묻는 질문과 답을 먼저 볼 수 있습니다.`,
-      afterTopicQuickReplies(base)
-    );
-  }
-
-  // ② 주제 선택 — "주제 fiu"
-  const topicSelect = utterance.match(/^주제\s*(fiu|ax|archive|etc)\s*$/i);
-  if (topicSelect) {
-    const id = topicSelect[1].toLowerCase() as TopicId;
-    await setUserTopic(uid, id);
-    return simpleText(
-      `${topicLine(id)} 주제로 연결했습니다.\n이제 질문을 그대로 보내 주세요. 「예상 Q&A」를 누르면 자주 묻는 질문과 답을 먼저 볼 수 있습니다.`,
-      afterTopicQuickReplies(base)
-    );
-  }
-
-  if (/^(주제\s*선택|주제\s*바꾸기|주제\s*변경|처음으로)$/.test(utterance)) {
-    return topicCard(TOPICS, base);
-  }
-
-  // ③ 인사·도움말
-  if (!utterance || /^(시작|안녕|안녕하세요|하이|hello|hi|help|도움말|\?)$/i.test(utterance)) {
-    return welcomeCard(TOPICS, base);
-  }
-
-  // ④ 예상 Q&A 항목 선택 — "예상Q&A fiu-1" (목록보다 먼저 판정)
-  const faqHit = utterance.match(new RegExp(`^${FAQ_PREFIX.trim()}\\s*([a-z]+-\\d+)$`, 'i'));
-  if (faqHit) {
-    const hit = faqReply(faqHit[1].toLowerCase());
-    if (hit) {
-      const t = TOPIC_MAP[hit.faq.topic];
-      const text = `${t.short} 예상 Q&A\n\nQ. ${hit.faq.q}\n\n${hit.text}`;
-      return simpleText(clamp(text, 940), faqAnswerQuickReplies(hit.faq.topic, base));
-    }
-  }
-  if (FAQ_BY_ID[utterance]) {
-    const hit = faqReply(utterance);
-    if (hit) {
-      const t = TOPIC_MAP[hit.faq.topic];
-      return simpleText(
-        clamp(`${t.short} 예상 Q&A\n\nQ. ${hit.faq.q}\n\n${hit.text}`, 940),
-        faqAnswerQuickReplies(hit.faq.topic, base)
-      );
-    }
-  }
-
-  // ⑤ 예상 Q&A 목록 — "예상 Q&A", "예상 Q&A fiu 2", "자주 묻는 질문"
-  if (/^예상\s*Q\s*&\s*A/i.test(utterance) || /자주\s*묻는\s*질문|FAQ/i.test(utterance)) {
-    const m = utterance.match(/(fiu|ax|archive|etc)/i);
-    const pageMatch = utterance.match(/(\d+)\s*$/);
-    const target: TopicId | null = m ? (m[1].toLowerCase() as TopicId) : linked;
-    if (!target) {
-      return topicCard(TOPICS, base);
-    }
-    const page = pageMatch ? Math.max(1, Math.min(3, Number(pageMatch[1]))) : 1;
-    return faqCard(TOPIC_MAP[target], faqOfTopic(target), page, base);
-  }
-
-  // ⑥ 내 질문 확인
-  if (/내\s*질문\s*(확인|보기|조회)|내가\s*남긴/.test(utterance)) {
-    const mine = await listUserQuestions(uid, 5);
-    if (mine.length === 0) {
-      return simpleText(
-        '아직 남기신 질문이 없습니다.\n궁금한 점을 그대로 보내 주시면 AI가 바로 1차 답변을 드립니다.',
-        afterTopicQuickReplies(base)
-      );
-    }
-    const body = mine.map((q, i) => formatQuestionForKakao(q, i + 1)).join('\n\n');
-    return simpleText(`내가 남긴 질문 ${mine.length}건\n\n${body}`, afterAnswerQuickReplies(base));
-  }
-
-  // ⑦ 그 밖의 문장 = 질문
-  const topicId: TopicId = isTopicId(params.topic) ? params.topic : linked ?? 'etc';
-  if (utterance.length > 400) {
-    return simpleText('질문이 조금 깁니다. 핵심 한두 문장으로 다시 보내 주시면 정확히 답해 드리겠습니다.', afterAnswerQuickReplies(base));
-  }
-
+  const topic = TOPIC_MAP[topicId];
   const ai = await answerQuestion(topicId, utterance);
   const id = await nextId();
   const question: Question = {
@@ -194,19 +133,180 @@ async function handle(
   };
   await saveQuestion(question);
 
-  const header = ai.source === 'fallback' ? 'AI 1차 답변' : 'AI 1차 답변';
-  const footer = linked
-    ? '질문은 Q&A 보드에 익명으로 올라갔습니다. 강사가 확인하면 추가 답변이 붙습니다.'
-    : '주제를 아직 고르지 않아 「실습 · 커리어」로 접수했습니다. 「주제 바꾸기」로 다른 주제를 고르실 수 있습니다.';
-
   const related = retrieve(topicId, utterance, 2).filter((r) => r.score >= 0.2);
   const relatedLine =
     ai.source !== 'llm' && related.length
       ? `\n\n관련 예상 Q&A: ${related.map((r) => r.entry.summary).join(' · ')}`
       : '';
-
-  const text = `[${header} · ${TOPIC_MAP[topicId].short}]\n${ai.text}${relatedLine}\n\n${footer}`;
+  // 조건부 링크 카드 — FIU 특강 질문일 때만 강의 포털 주소를 넣는다(카톡이 링크 미리보기 카드를 만든다)
+  const portalLine =
+    topicId === 'fiu' && !/kofiu/i.test(ai.text) ? '\n\n강의 포털·실습 자료: https://kofiu.archives.ai.kr' : '';
+  const intro = fromPending ? '아까 보내 주신 질문에 답해 드려요.\n' : '';
+  const text = `${intro}[AI 1차 답변 · ${topic.emoji} ${topic.short}]\n${ai.text}${relatedLine}${portalLine}\n\n질문은 Q&A 보드에 익명으로 올라갔습니다. 강사가 확인하면 추가 답변이 붙습니다.`;
   return simpleText(clamp(text, 940), afterAnswerQuickReplies(base));
+}
+
+/** 강의 선택 — 세부 주제 버튼을 띄운다. (전에 보낸 질문이 있으면 바로 답한다) */
+async function selectLecture(topicId: TopicId, uid: string, base: string): Promise<SkillResponse> {
+  await setUserTopic(uid, topicId);
+  const pending = await getPendingQuestion(uid);
+  if (pending) {
+    await clearPendingQuestion(uid);
+    return answerAsQuestion(topicId, pending, uid, base, true);
+  }
+  const t = TOPIC_MAP[topicId];
+  const text = [
+    `${t.emoji} ${t.name} — 이 강의로 연결했어요.`,
+    '궁금한 점을 그대로 보내 주시면 AI가 1차 답변을 드리고, 강사가 확인해 추가 답변을 답니다.',
+    '아래 세부 주제를 누르면 자주 나오는 질문부터 바로 볼 수 있어요.',
+  ].join('\n');
+  return simpleText(text, afterTopicQuickReplies(topicId, base));
+}
+
+/** 세부 주제 버튼 눌렀을 때 — 그 주제의 예상 Q&A를 먼저 보여 준다 */
+async function subtopicReply(sub: SubTopic, uid: string, base: string): Promise<SkillResponse> {
+  await setUserTopic(uid, sub.topic);
+  const t = TOPIC_MAP[sub.topic];
+  const qr = afterTopicQuickReplies(sub.topic, base);
+  const faqs = sub.faqIds.map((id) => FAQ_BY_ID[id]).filter(Boolean);
+  if (faqs.length === 0) {
+    return simpleText(
+      `좋아요 — 「${sub.label}」 질문을 받고 있어요.\n궁금한 점을 그대로 보내 주시면 AI가 1차 답변을 드리고, 강사가 확인해 추가 답변을 답니다.`,
+      qr
+    );
+  }
+  const card = listCard(
+    `${t.emoji} ${sub.label} · 자주 나오는 질문`,
+    faqs.map((f) => ({
+      title: f.q,
+      description: f.summary,
+      action: 'message' as const,
+      messageText: `${FAQ_PREFIX}${f.id}`,
+    })),
+    qr
+  );
+  return {
+    version: '2.0',
+    template: {
+      outputs: [
+        { simpleText: { text: `「${sub.label}」에서 자주 나오는 질문이에요.\n궁금한 항목을 누르거나, 질문을 그대로 보내 주세요.` } },
+        ...card.template.outputs,
+      ],
+      quickReplies: qr,
+    },
+  };
+}
+
+async function handle(
+  utteranceRaw: string,
+  userId: string,
+  params: Record<string, string>,
+  base: string
+): Promise<SkillResponse> {
+  const utterance = (utteranceRaw ?? '').trim();
+  const uid = hashUser(userId || 'anonymous');
+  const linked = await getUserTopic(uid);
+
+  // ① 블록 파라미터로 강의가 넘어온 경우 (오픈빌더 버튼 설정)
+  if (isTopicId(params.topic)) {
+    return selectLecture(params.topic, uid, base);
+  }
+  if (params.subtopic) {
+    const sub = findSubtopic(params.subtopic);
+    if (sub) return subtopicReply(sub, uid, base);
+  }
+
+  // ② 강의 선택 명령 — "강의 fiu", "주제 fiu"
+  const topicSelect = utterance.match(/^(?:주제|강의|강연)\s*(fiu|ax|archive|etc)\s*$/i);
+  if (topicSelect) {
+    return selectLecture(topicSelect[1].toLowerCase() as TopicId, uid, base);
+  }
+  if (/^(?:(?:주제|강의|강연)\s*(?:선택|바꾸기|변경|목록|고르기)?|처음으로|처음|reset)$/i.test(utterance)) {
+    return lecturePicker(base);
+  }
+
+  // ③ 세부 주제 버튼 — "세부 fiu-mask"
+  const subSelect = utterance.match(/^세부\s*([a-z0-9-]+)\s*$/i);
+  if (subSelect) {
+    const sub = findSubtopic(subSelect[1].toLowerCase());
+    if (sub) return subtopicReply(sub, uid, base);
+  }
+
+  // ④ 강의 이름만 보낸 경우 — "12/21 FIU 특강", "기록관리·고문서 AI"
+  const intent = matchLectureIntent(utterance);
+  if (intent) {
+    return selectLecture(intent, uid, base);
+  }
+
+  // ⑤ 첫 진입·인사·도움말 → 인사말 + 강의 선택 카드/버튼
+  if (!utterance || /^(시작|도움말|도움|help|\?)$/i.test(utterance) || isGreeting(utterance)) {
+    return welcomeCard(TOPICS, base);
+  }
+
+  // ⑥ 일상 잡담·오타·초단문 — 절대 질문으로 접수하지 않는다
+  const smallTalk = detectSmallTalk(utterance);
+  if (smallTalk) {
+    return simpleText(`${smallTalk.reply}\n\n질문할 강의를 먼저 골라 주세요 👇`, lectureQuickReplies(TOPICS));
+  }
+
+  // ⑦ 예상 Q&A 항목 선택 — "예상Q&A fiu-1" (목록보다 먼저 판정)
+  const faqHit = utterance.match(new RegExp(`^${FAQ_PREFIX.trim()}\\s*([a-z]+-\\d+)$`, 'i'));
+  if (faqHit) {
+    const hit = faqReply(faqHit[1].toLowerCase());
+    if (hit) {
+      const t = TOPIC_MAP[hit.faq.topic];
+      const text = `${t.emoji} ${t.short} 예상 Q&A\n\nQ. ${hit.faq.q}\n\n${hit.text}`;
+      return simpleText(clamp(text, 940), faqAnswerQuickReplies(hit.faq.topic, base));
+    }
+  }
+  if (FAQ_BY_ID[utterance]) {
+    const hit = faqReply(utterance);
+    if (hit) {
+      const t = TOPIC_MAP[hit.faq.topic];
+      return simpleText(
+        clamp(`${t.emoji} ${t.short} 예상 Q&A\n\nQ. ${hit.faq.q}\n\n${hit.text}`, 940),
+        faqAnswerQuickReplies(hit.faq.topic, base)
+      );
+    }
+  }
+
+  // ⑧ 예상 Q&A 목록 — "예상 Q&A", "예상 Q&A fiu 2", "자주 묻는 질문"
+  if (/^예상\s*Q\s*&\s*A/i.test(utterance) || /자주\s*묻는\s*질문|FAQ/i.test(utterance)) {
+    const m = utterance.match(/(fiu|ax|archive|etc)/i);
+    const pageMatch = utterance.match(/(\d+)\s*$/);
+    const target: TopicId | null = m ? (m[1].toLowerCase() as TopicId) : linked;
+    if (!target) {
+      return lecturePicker(base);
+    }
+    const page = pageMatch ? Math.max(1, Math.min(3, Number(pageMatch[1]))) : 1;
+    return faqCard(TOPIC_MAP[target], faqOfTopic(target), page, base);
+  }
+
+  // ⑨ 내 질문 확인
+  if (/내\s*질문\s*(확인|보기|조회)|내가\s*남긴/.test(utterance)) {
+    const mine = await listUserQuestions(uid, 5);
+    if (mine.length === 0) {
+      return simpleText(
+        '아직 남기신 질문이 없습니다.\n질문할 강의를 고르신 뒤 궁금한 점을 그대로 보내 주시면 AI가 바로 1차 답변을 드립니다.',
+        lectureQuickReplies(TOPICS)
+      );
+    }
+    const body = mine.map((q, i) => formatQuestionForKakao(q, i + 1)).join('\n\n');
+    return simpleText(`내가 남긴 질문 ${mine.length}건\n\n${body}`, afterAnswerQuickReplies(base));
+  }
+
+  // ⑩ 질문 — 강의를 아직 고르지 않았으면 질문을 기억해 두고 강의 선택을 먼저 받는다
+  if (utterance.length > 400) {
+    return simpleText('질문이 조금 깁니다. 핵심 한두 문장으로 다시 보내 주시면 정확히 답해 드리겠습니다.', afterAnswerQuickReplies(base));
+  }
+  if (!linked) {
+    await setPendingQuestion(uid, utterance);
+    return simpleText(
+      '좋은 질문이에요! 답변을 드릴 강의를 먼저 골라 주세요.\n아래 버튼을 누르면 방금 보내신 질문에 바로 답해 드릴게요.',
+      lectureQuickReplies(TOPICS)
+    );
+  }
+  return answerAsQuestion(linked, utterance, uid, base, false);
 }
 
 export async function POST(req: Request) {
@@ -245,12 +345,12 @@ export async function GET(req: Request) {
   const base = baseUrl(req);
   return NextResponse.json(
     simpleText(
-      `강연 실시간 Q&A 스킬이 정상 동작 중입니다.\n주제 ${TOPICS.length}개 · 예상 Q&A ${Object.keys(FAQ_BY_ID).length}문항\n아래에서 주제를 골라 질문해 보세요.`,
+      `강연 실시간 Q&A 스킬이 정상 동작 중입니다.\n강의 ${TOPICS.length}개 · 예상 Q&A ${Object.keys(FAQ_BY_ID).length}문항\n아래에서 강의를 골라 질문해 보세요.`,
       [
-        { action: 'message', label: 'FIU 특강', messageText: `${TOPIC_PREFIX}fiu` },
-        { action: 'message', label: '공공 AX', messageText: `${TOPIC_PREFIX}ax` },
-        { action: 'message', label: '고문서 AI', messageText: `${TOPIC_PREFIX}archive` },
-        { action: 'message', label: '실습·커리어', messageText: `${TOPIC_PREFIX}etc` },
+        { action: 'message', label: '🏦 FIU 특강', messageText: `${TOPIC_PREFIX}fiu` },
+        { action: 'message', label: '📜 고문서·기록관리', messageText: `${TOPIC_PREFIX}archive` },
+        { action: 'message', label: '💼 AI 실무·커리어', messageText: `${TOPIC_PREFIX}etc` },
+        { action: 'message', label: '🛠 기타 강연 질문', messageText: `${TOPIC_PREFIX}ax` },
         { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: base },
       ]
     ),

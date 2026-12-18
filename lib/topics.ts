@@ -1,37 +1,46 @@
-import type { FaqEntry, Topic, TopicId } from './types';
+import type { FaqEntry, SubTopic, Topic, TopicId } from './types';
 
+/**
+ * 강의(주제) 4개 — 첫 진입·인사·잡담에서 이 순서 그대로 강의 선택 버튼으로 보여 준다.
+ * 1) 🏦 12/21 FIU 생성형 AI 특강  2) 📜 기록관리·고문서 AI
+ * 3) 💼 AI 실무·커리어            4) 🛠 기타 강연 질문
+ */
 export const TOPICS: Topic[] = [
   {
     id: 'fiu',
+    emoji: '🏦',
     short: 'FIU 특강',
-    name: 'FIU 생성형 AI 특강',
+    name: '12/21 FIU 생성형 AI 특강',
     meta: '12.21 (월) 14:00 · 전 직원',
     desc: '금융정보분석원 생성형 AI 활용 역량 강화 — 무전송 분석·0바이트 마스킹·업무 하네스',
     tone: 'blue',
   },
   {
-    id: 'ax',
-    short: '공공 AX',
-    name: '공공 AX · 에이전트 · 하네스',
-    meta: '공공기관 AI 전환',
-    desc: '규제가 강한 조직에서 AI를 도입하는 순서 — 데이터 등급, MCP, 통제 장치',
-    tone: 'teal',
-  },
-  {
     id: 'archive',
+    emoji: '📜',
     short: '고문서 AI',
-    name: '고문서 · 기록관리 AI',
+    name: '기록관리·고문서 AI',
     meta: '기록관리 실무',
     desc: '빈칸(□) 추정, 연합 검색, AI 메타데이터 — 원문을 지키는 방식',
     tone: 'amber',
   },
   {
     id: 'etc',
-    short: '실습 · 커리어',
-    name: '실습 · 커리어',
+    emoji: '💼',
+    short: '실무·커리어',
+    name: 'AI 실무·커리어',
     meta: '배우고 남기기',
     desc: '비개발자 실습, 학습 순서, 수료·공모전, 강의 후 질문',
     tone: 'slate',
+  },
+  {
+    id: 'ax',
+    emoji: '🛠',
+    short: '기타 강연',
+    name: '기타 강연 질문',
+    meta: '공공 AX·에이전트·하네스',
+    desc: '규제가 강한 조직의 AI 도입 순서 — 데이터 등급, MCP, 통제 장치 등 그 밖의 강연 질문',
+    tone: 'teal',
   },
 ];
 
@@ -42,6 +51,134 @@ export const TOPIC_MAP: Record<TopicId, Topic> = TOPICS.reduce(
 
 export function isTopicId(value: unknown): value is TopicId {
   return typeof value === 'string' && (TOPICS as { id: string }[]).some((t) => t.id === value);
+}
+
+/** 강의를 고르면 뜨는 세부 주제 버튼 (강의별 4개) */
+export const SUBTOPICS: SubTopic[] = [
+  // 🏦 12/21 FIU 생성형 AI 특강
+  {
+    id: 'fiu-mask',
+    topic: 'fiu',
+    label: '망분리·0바이트 마스킹',
+    desc: '개인정보 엑셀을 밖으로 보내지 않고 분석·가명처리',
+    faqIds: ['fiu-1', 'fiu-4'],
+  },
+  {
+    id: 'fiu-aml',
+    topic: 'fiu',
+    label: '금융·AML 실무 프롬프트',
+    desc: 'R1~R13 이상거래 탐지·다중 은행 엑셀 병합',
+    faqIds: ['fiu-3', 'fiu-5'],
+  },
+  {
+    id: 'fiu-basic',
+    topic: 'fiu',
+    label: '생성형 AI 기초',
+    desc: '워크플로·에이전트·하네스 차이와 오늘의 AI 지형',
+    faqIds: ['fiu-2'],
+  },
+  {
+    id: 'fiu-practice',
+    topic: 'fiu',
+    label: '실습·질문하기',
+    desc: '강의 자료·실습 미션 5종·이수 확인서',
+    faqIds: ['fiu-6'],
+  },
+  // 📜 기록관리·고문서 AI
+  {
+    id: 'ar-lacuna',
+    topic: 'archive',
+    label: '빈칸(□) 추정',
+    desc: '원문은 그대로, 가설 레이어와 근거 10채널',
+    faqIds: ['ar-1', 'ar-2'],
+  },
+  {
+    id: 'ar-search',
+    topic: 'archive',
+    label: '43채널 연합 검색',
+    desc: '여러 기관 기록을 한 번에 · 상태판',
+    faqIds: ['ar-3'],
+  },
+  {
+    id: 'ar-meta',
+    topic: 'archive',
+    label: '메타데이터·처분 판정',
+    desc: 'AI는 초안, 확정은 사람 — 보존기간·처분',
+    faqIds: ['ar-4', 'ar-6'],
+  },
+  {
+    id: 'ar-read',
+    topic: 'archive',
+    label: '판독·실습 질문',
+    desc: '한자·이두·초서 판독 보조와 미해결 이유',
+    faqIds: ['ar-5'],
+  },
+  // 💼 AI 실무·커리어
+  {
+    id: 'etc-harness',
+    topic: 'etc',
+    label: '비개발자 하네스',
+    desc: '코딩 없이 체크리스트·프롬프트·검증표로',
+    faqIds: ['etc-1'],
+  },
+  {
+    id: 'etc-learn',
+    topic: 'etc',
+    label: '학습 순서·수료',
+    desc: '프롬프트 → 업무 분해 → 검증 → 자동화, 무료 수료증',
+    faqIds: ['etc-2', 'etc-3'],
+  },
+  {
+    id: 'etc-contest',
+    topic: 'etc',
+    label: '공모전·해커톤',
+    desc: '작은 제품으로 제출하는 법과 라이브 URL',
+    faqIds: ['etc-4'],
+  },
+  {
+    id: 'etc-practice',
+    topic: 'etc',
+    label: '실습 질문하기',
+    desc: '가상 데이터로 안전하게 연습하기',
+    faqIds: ['etc-5', 'etc-6'],
+  },
+  // 🛠 기타 강연 질문
+  {
+    id: 'ax-adopt',
+    topic: 'ax',
+    label: '공공 AX 도입',
+    desc: '데이터 등급표 → 작은 파일럿, 바로 쓸 도구',
+    faqIds: ['ax-1', 'ax-5'],
+  },
+  {
+    id: 'ax-mcp',
+    topic: 'ax',
+    label: 'MCP·에이전트',
+    desc: 'MCP가 API와 다른 점, 에이전트 통제 5겹',
+    faqIds: ['ax-2', 'ax-3'],
+  },
+  {
+    id: 'ax-budget',
+    topic: 'ax',
+    label: '하네스·예산',
+    desc: '비개발자 하네스와 품의·예산 근거',
+    faqIds: ['ax-4', 'ax-6'],
+  },
+  {
+    id: 'ax-ask',
+    topic: 'ax',
+    label: '직접 질문하기',
+    desc: '분류가 애매하면 그냥 질문을 보내 주세요',
+    faqIds: [],
+  },
+];
+
+export function subtopicsOfTopic(topicId: TopicId): SubTopic[] {
+  return SUBTOPICS.filter((s) => s.topic === topicId);
+}
+
+export function findSubtopic(id: string): SubTopic | undefined {
+  return SUBTOPICS.find((s) => s.id === id);
 }
 
 export function topicOf(id: string): Topic {

@@ -4,11 +4,14 @@
  *
  *   node scripts/e2e.mjs [BASE_URL]
  *   BASE_URL=https://... node scripts/e2e.mjs
+ *
+ * v2 — 강의별 선택 플로우 · 일상 잡담 필터링 · 조건부 FIU 링크 카드 검증 포함
  */
 
 const BASE = (process.argv[2] || process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const PIN = process.env.HOST_PIN || '1212';
 const UID = `e2e-user-${Date.now()}`;
+const UID2 = `${UID}-b`;
 const stamp = new Date().toISOString();
 
 const results = [];
@@ -42,6 +45,18 @@ function allText(json) {
   return JSON.stringify(outputs(json));
 }
 
+function qr(json) {
+  return json?.template?.quickReplies ?? [];
+}
+
+function qrLabels(json) {
+  return qr(json).map((r) => r.label);
+}
+
+function qrMessages(json) {
+  return qr(json).filter((r) => r.action === 'message').map((r) => r.messageText);
+}
+
 async function skill(utterance, userId = UID) {
   const res = await fetch(`${BASE}/api/kakao/skill`, {
     method: 'POST',
@@ -53,6 +68,12 @@ async function skill(utterance, userId = UID) {
   });
   const json = await res.json().catch(() => null);
   return { status: res.status, json };
+}
+
+async function boardTotal() {
+  const res = await fetch(`${BASE}/api/questions?limit=1`, { cache: 'no-store' });
+  const json = await res.json();
+  return json?.stats?.total ?? -1;
 }
 
 let HOST_COOKIE = '';
@@ -68,6 +89,7 @@ async function main() {
     check('health 200', res.status === 200);
     check('저장소 백엔드 확인', Boolean(json.storage), json.storage);
     check('예상 Q&A 24문항', json.seededFaq === 24, `${json.seededFaq}문항`);
+    check('강의 4개', json.topics === 4, `${json.topics}개`);
     check('LLM 설정 상태 표시', typeof json.llm === 'string', json.llm);
   });
 
@@ -80,25 +102,106 @@ async function main() {
     check('quickReplies 포함', Array.isArray(json.template?.quickReplies));
   });
 
-  /* 3. 인사 → 주제 선택 카드 */
-  await timed('3. 인사 → 주제 listCard', async () => {
+  /* 3. 첫 진입(빈 발화) → 강의 선택 카드 */
+  await timed('3. 빈 발화 → 강의 선택 listCard + 강의 버튼', async () => {
     const { status, json } = await skill('');
     check('응답 200', status === 200);
     const card = outputs(json).find((o) => o.listCard)?.listCard;
     check('listCard 반환', Boolean(card), card?.header?.title ?? '');
-    check('주제 4개', card?.items?.length === 4, `${card?.items?.length ?? 0}개`);
+    check('강의 4개', card?.items?.length === 4, `${card?.items?.length ?? 0}개`);
     check(
-      '주제 버튼이 "주제 fiu" 전송',
-      card?.items?.some((it) => it.messageText === '주제 fiu')
+      '강의 버튼 제목 (요청한 4개)',
+      ['🏦 12/21 FIU 생성형 AI 특강', '📜 기록관리·고문서 AI', '💼 AI 실무·커리어', '🛠 기타 강연 질문'].every((t) =>
+        card?.items?.some((it) => it.title === t)
+      ),
+      JSON.stringify(card?.items?.map((it) => it.title) ?? [])
+    );
+    check(
+      '카드 항목이 "강의 fiu" 전송',
+      card?.items?.some((it) => it.messageText === '강의 fiu')
+    );
+    const msgs = qrMessages(json);
+    check(
+      '강의 선택 quickReply 4개',
+      ['강의 fiu', '강의 archive', '강의 etc', '강의 ax'].every((m) => msgs.includes(m)),
+      JSON.stringify(msgs)
     );
   });
 
-  /* 4. 주제 선택 */
-  await timed('4. "주제 fiu" → 주제 연결', async () => {
+  /* 3b. 인사("안녕") → 강의 선택 카드 */
+  await timed('3b. "안녕" → 인사 카드(강의 선택)', async () => {
+    const { json } = await skill('안녕');
+    const card = outputs(json).find((o) => o.listCard)?.listCard;
+    check('listCard 반환', Boolean(card), card?.header?.title ?? '');
+    check('강의 4개', card?.items?.length === 4, `${card?.items?.length ?? 0}개`);
+    check('로봇 문구 없음', !allText(json).includes('무엇을 원하는지'));
+  });
+
+  /* 3c. 일상 잡담·오타 필터 — 절대 보드에 접수되지 않는다 */
+  await timed('3c. 잡담·오타("나 배곺"·"배고파"·"ㅋㅋ"·"화이팅"·"감사합니다"·"네") 필터', async () => {
+    const before = await boardTotal();
+    const samples = ['나 배곺', '배고파', 'ㅋㅋ', '화이팅', '감사합니다', '네', '졸려요', '잘가요'];
+    for (const s of samples) {
+      const { status, json } = await skill(s);
+      const text = allText(json);
+      const msgs = qrMessages(json);
+      const ok =
+        status === 200 &&
+        !text.includes('AI 1차 답변') &&
+        !text.includes('kofiu') &&
+        !text.includes('정확히 일치') &&
+        text.includes('질문할 강의를 먼저 골라 주세요') &&
+        !outputs(json).some((o) => o.listCard) &&
+        msgs.length === 4 &&
+        ['강의 fiu', '강의 archive', '강의 etc', '강의 ax'].every((m) => msgs.includes(m));
+      check(`잡담 필터: ${JSON.stringify(s)} → 재치 응답 + 강의 버튼만`, ok, text.slice(0, 40));
+    }
+    const after = await boardTotal();
+    check('잡담은 Q&A 보드에 접수되지 않음', after === before, `before ${before} → after ${after}`);
+    for (const g of ['안녕', '하이']) {
+      const { json } = await skill(g);
+      const hasLectureButtons = ['강의 fiu', '강의 archive', '강의 etc', '강의 ax'].every((m) => qrMessages(json).includes(m));
+      check(`인사 ${JSON.stringify(g)} → 강의 선택 버튼 포함·보드 미접수`, hasLectureButtons && (await boardTotal()) === before);
+    }
+  });
+
+  /* 3d. 강의 이름으로 선택 — "12/21 FIU 특강" */
+  await timed('3d. "12/21 FIU 특강" → 강의 선택 + 세부 주제 버튼', async () => {
+    const { status, json } = await skill('12/21 FIU 특강');
+    const text = allText(json);
+    check('응답 200', status === 200);
+    check('FIU 강의 연결 안내', text.includes('12/21 FIU 생성형 AI 특강'));
+    const labels = qrLabels(json);
+    check(
+      'FIU 세부 주제 버튼 4개',
+      ['망분리·0바이트 마스킹', '금융·AML 실무 프롬프트', '생성형 AI 기초', '실습·질문하기'].every((l) => labels.includes(l)),
+      JSON.stringify(labels)
+    );
+    check(
+      '세부 주제 버튼이 "세부 fiu-…" 전송',
+      qrMessages(json).includes('세부 fiu-mask') && qrMessages(json).includes('세부 fiu-aml')
+    );
+  });
+
+  /* 3e. 세부 주제 버튼 → 예상 Q&A 카드 */
+  await timed('3e. "세부 fiu-mask" → 망분리·마스킹 예상 Q&A 카드', async () => {
+    const { json } = await skill('세부 fiu-mask');
+    const card = outputs(json).find((o) => o.listCard)?.listCard;
+    check('listCard 반환', Boolean(card), card?.header?.title ?? '');
+    check(
+      'fiu-1 · fiu-4 문항',
+      card?.items?.some((it) => it.messageText === '예상Q&A fiu-1') &&
+        card?.items?.some((it) => it.messageText === '예상Q&A fiu-4'),
+      JSON.stringify(card?.items?.map((it) => it.messageText) ?? [])
+    );
+  });
+
+  /* 4. 주제 선택 (기존 명령 호환) */
+  await timed('4. "주제 fiu" → 강의 연결(호환)', async () => {
     const { json } = await skill('주제 fiu');
     const text = allText(json);
-    check('FIU 주제 연결 안내', text.includes('FIU 생성형 AI 특강'));
-    check('후속 quickReplies(예상 Q&A)', text.includes('예상 Q&A'));
+    check('FIU 강의 연결 안내', text.includes('12/21 FIU 생성형 AI 특강'));
+    check('세부 주제 quickReplies', qrLabels(json).includes('망분리·0바이트 마스킹'));
   });
 
   /* 5. 예상 Q&A 목록 */
@@ -120,25 +223,46 @@ async function main() {
     const text = allText(json);
     check('질문 원문 포함', text.includes('내부망·온나라'));
     check('강사 한마디 포함', text.includes('강사 한마디'));
-    const qr = (json.template?.quickReplies ?? []).map((r) => r.label).join('|');
-    check('다음 문항 버튼', qr.includes('예상 Q&A 더 보기'), qr);
+    check('다음 문항 버튼', qrLabels(json).join('|').includes('예상 Q&A 더 보기'));
     check('답변 길이 충분', text.length > 300, `${text.length}자`);
   });
 
-  /* 7. 실제 질문 → AI 1차 답변 */
+  /* 7. 강의 미선택 질문 → 강의 선택 요청(보드 미접수) → 강의 선택 시 바로 답변 */
+  const pendingQuestion = `고문서 빈칸 추정은 원문을 훼손하지 않으면서 어떻게 하나요? (${UID.slice(-4)}-b)`;
+  await timed('7. 강의 미선택 질문 → 강의 선택 버튼 → 선택하자 바로 답변', async () => {
+    const before = await boardTotal();
+    const first = await skill(pendingQuestion, UID2);
+    const firstText = allText(first.json);
+    check('강의 선택 안내', firstText.includes('강의를 먼저 골라 주세요'));
+    check('강의 버튼 4개만', qrMessages(first.json).length === 4 && qrMessages(first.json).includes('강의 fiu'));
+    const mid = await boardTotal();
+    check('선택 전에는 보드에 접수되지 않음', mid === before, `before ${before} → mid ${mid}`);
+
+    const second = await skill('강의 archive', UID2);
+    const secondText = allText(second.json);
+    check('강의를 고르자 질문에 바로 답변', secondText.includes('AI 1차 답변') && secondText.includes('고문서 AI'));
+    check('고문서 지식베이스 근거', secondText.includes('가설 레이어') || secondText.includes('근거'));
+    check('타 강의 질문에는 kofiu 링크 없음', !secondText.includes('kofiu'), secondText.slice(0, 80));
+    const after = await boardTotal();
+    check('선택 후 보드에 익명으로 접수', after === mid + 1, `mid ${mid} → after ${after}`);
+  });
+
+  /* 8. 실제 질문 → AI 1차 답변 + FIU 링크(조건부) */
   const questionText = `은행별 엑셀을 한 번에 합쳐서 이상거래를 보고 싶은데 방법이 있을까요? (${UID.slice(-4)})`;
-  await timed('7. 질문 발화 → AI 1차 답변 + 저장', async () => {
+  await timed('8. 질문 발화 → AI 1차 답변 + 저장 (FIU → kofiu 링크 포함)', async () => {
     const { status, json } = await skill(questionText);
     check('응답 200', status === 200);
     const text = allText(json);
     check('AI 1차 답변 표시', text.includes('AI 1차 답변'));
     check('지식베이스 근거 답변', text.includes('병합') || text.includes('기관'));
     check('보드 게시 안내', text.includes('보드'));
+    check('FIU 질문에는 kofiu.archives.ai.kr 링크 포함', text.includes('https://kofiu.archives.ai.kr'));
+    check('로봇 문구 없음', !text.includes('정확히 일치'));
   });
 
-  /* 8. 웹 목록에 반영 */
+  /* 9. 웹 목록에 반영 */
   let questionId = null;
-  await timed('8. 웹 보드 목록에 질문 반영', async () => {
+  await timed('9. 웹 보드 목록에 질문 반영', async () => {
     const res = await fetch(`${BASE}/api/questions?limit=200`, { cache: 'no-store' });
     const json = await res.json();
     const found = json.items.find((q) => q.text === questionText);
@@ -146,14 +270,14 @@ async function main() {
     check('질문이 DB에 저장됨', Boolean(found), questionId ?? '없음');
     check('AI 답변 저장', Boolean(found?.ai?.text), found?.ai?.source);
     check('익명 닉네임', Boolean(found?.nickname), found?.nickname);
-    check('사용자 원문 id 미저장', Boolean(found?.userKey?.startsWith('') && !found.userKey.includes(UID)));
+    check('사용자 원문 id 미저장', Boolean(found?.userKey && !found.userKey.includes(UID)));
   });
 
   if (!questionId) {
     console.log('\n\x1b[31m질문 저장 실패로 이후 단계 중단\x1b[0m');
   } else {
-    /* 9. 강사 로그인 */
-    await timed('9. 강사 PIN 로그인', async () => {
+    /* 10. 강사 로그인 */
+    await timed('10. 강사 PIN 로그인', async () => {
       const res = await fetch(`${BASE}/api/host/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -167,8 +291,8 @@ async function main() {
     const instructorText =
       '네, 다중 엑셀 병합으로 기관별 파일을 한 사건으로 합칠 수 있습니다. 열 이름이 다르면 컬럼 매퍼로 연결하고, 기관 태그를 바꾸면 다중 은행 규칙이 다시 계산됩니다. 실습 때 6개 기관 52건 표본으로 먼저 해 보세요.';
 
-    /* 10. 강사 추가 답변 */
-    await timed('10. 강사 추가 답변 등록', async () => {
+    /* 11. 강사 추가 답변 */
+    await timed('11. 강사 추가 답변 등록', async () => {
       const res = await fetch(`${BASE}/api/questions/${questionId}/answer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: HOST_COOKIE },
@@ -180,8 +304,8 @@ async function main() {
       check('답변완료 표시', json.question?.answered === true);
     });
 
-    /* 11. 고정 */
-    await timed('11. 보드 상단 고정', async () => {
+    /* 12. 고정 */
+    await timed('12. 보드 상단 고정', async () => {
       const res = await fetch(`${BASE}/api/questions/${questionId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Cookie: HOST_COOKIE },
@@ -192,8 +316,8 @@ async function main() {
       check('pinned = true', json.question?.pinned === true);
     });
 
-    /* 12. 인증 없는 답변은 거부 */
-    await timed('12. 미인증 답변 차단', async () => {
+    /* 13. 인증 없는 답변은 거부 */
+    await timed('13. 미인증 답변 차단', async () => {
       const res = await fetch(`${BASE}/api/questions/${questionId}/answer`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -202,8 +326,8 @@ async function main() {
       check('401 반환', res.status === 401, String(res.status));
     });
 
-    /* 13. 카톡 「내 질문 확인」 */
-    await timed('13. 카톡 "내 질문 확인" → 강사 답변 조회', async () => {
+    /* 14. 카톡 「내 질문 확인」 */
+    await timed('14. 카톡 "내 질문 확인" → 강사 답변 조회', async () => {
       const { json } = await skill('내 질문 확인');
       const text = allText(json);
       check('내 질문 목록 응답', text.includes('내가 남긴 질문'));
@@ -212,8 +336,8 @@ async function main() {
       check('강사 라벨 표시', text.includes('강사:'));
     });
 
-    /* 14. 보드 최종 상태 */
-    await timed('14. 보드 최종 상태 재확인', async () => {
+    /* 15. 보드 최종 상태 */
+    await timed('15. 보드 최종 상태 재확인', async () => {
       const res = await fetch(`${BASE}/api/questions?limit=200`, { cache: 'no-store' });
       const json = await res.json();
       const found = json.items.find((q) => q.id === questionId);
@@ -223,9 +347,9 @@ async function main() {
     });
   }
 
-  /* 15. 화면·부속 API */
-  await timed('15. 화면·부속 API', async () => {
-    const [board, host, setup, qr] = await Promise.all([
+  /* 16. 화면·부속 API */
+  await timed('16. 화면·부속 API', async () => {
+    const [board, host, setup, qrRes] = await Promise.all([
       fetch(`${BASE}/`),
       fetch(`${BASE}/host`),
       fetch(`${BASE}/setup`),
@@ -236,8 +360,8 @@ async function main() {
     check('보드에 카톡 UI 포함', boardHtml.includes('chat-body') && boardHtml.includes('강연 실시간'));
     check('강사 콘솔 200', host.status === 200);
     check('연동 안내 200', setup.status === 200);
-    const qrType = qr.headers.get('content-type') ?? '';
-    check('QR SVG', qr.status === 200 && qrType.includes('svg'), qrType);
+    const qrType = qrRes.headers.get('content-type') ?? '';
+    check('QR SVG', qrRes.status === 200 && qrType.includes('svg'), qrType);
   });
 
   const report = {

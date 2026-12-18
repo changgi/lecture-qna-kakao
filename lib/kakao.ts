@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { TOPICS, subtopicsOfTopic } from './topics';
 import type { FaqEntry, Topic, TopicId } from './types';
 
 /* ── 카카오 스킬 v2.0 응답 빌더 ──────────────────────────────────────── */
@@ -92,37 +93,67 @@ export function anonNickname(hash: string): string {
   return `${a} ${n}`;
 }
 
-/* ── 주제 선택 카드 ──────────────────────────────────────────────────── */
+/* ── 강의(주제) 선택 카드 ────────────────────────────────────────────── */
 
 export const TOPIC_PREFIX = '주제 ';
+export const LECTURE_PREFIX = '강의 ';
+export const SUBTOPIC_PREFIX = '세부 ';
 
-export function topicCard(topics: Topic[], baseUrl: string): SkillResponse {
+/** 강의 버튼 제목 — "🏦 12/21 FIU 생성형 AI 특강" */
+export function lectureLabel(t: Topic): string {
+  return `${t.emoji} ${t.name}`;
+}
+
+/** 강의 선택 quickReply 라벨 — 카톡 라벨 길이 제한(14자)에 맞춘 짧은 이름 */
+const SHORT_LABEL: Record<TopicId, string> = {
+  fiu: '🏦 FIU 특강',
+  archive: '📜 고문서·기록관리',
+  etc: '💼 AI 실무·커리어',
+  ax: '🛠 기타 강연 질문',
+};
+
+/** 강의 선택 버튼 4개 (quickReplies) */
+export function lectureQuickReplies(topics: Topic[] = TOPICS): QuickReply[] {
+  return topics.map((t) => ({
+    action: 'message' as const,
+    label: SHORT_LABEL[t.id] ?? t.short,
+    messageText: `${LECTURE_PREFIX}${t.id}`,
+  }));
+}
+
+/** 강의 선택 카드 — 첫 진입·강의 미선택 상태에서 바로 보여 준다 */
+export function topicCard(topics: Topic[], _baseUrl?: string): SkillResponse {
   return listCard(
-    '어떤 강연 주제로 질문하시겠어요?',
+    '질문할 강의를 먼저 골라 주세요',
     topics.map((t) => ({
-      title: t.name,
+      title: lectureLabel(t),
       description: `${t.meta} — ${t.desc}`,
       action: 'message',
-      messageText: `${TOPIC_PREFIX}${t.id}`,
-    })),
-    [
-      { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
-      { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
-    ]
+      messageText: `${LECTURE_PREFIX}${t.id}`,
+    }))
   );
+}
+
+/** 강의를 고른 직후 뜨는 세부 주제 버튼 */
+export function subtopicQuickReplies(topicId: TopicId): QuickReply[] {
+  return subtopicsOfTopic(topicId).map((s) => ({
+    action: 'message' as const,
+    label: s.label,
+    messageText: `${SUBTOPIC_PREFIX}${s.id}`,
+  }));
 }
 
 /* ── 첫 진입 인사 카드 ───────────────────────────────────────────────── */
 
 /**
- * 채널 첫 진입(웰컴)·인사 — 인사말 3줄과 주제 카드를 한 응답에 담고 바로가기 버튼을 붙인다.
+ * 채널 첫 진입(웰컴)·인사 — 인사말과 강의 선택 카드/버튼을 한 응답에 담는다.
  * 카톡 응답은 outputs 최대 3개·quickReplies 최대 10개까지 허용된다.
  */
 export function welcomeCard(topics: Topic[], baseUrl: string): SkillResponse {
   const greeting = [
     '안녕하세요. 송창기 강사의 「강연 실시간 Q&A」입니다.',
-    '궁금한 점을 이 채팅창에 그대로 보내 주세요. AI가 바로 1차 답변을 드리고, 강사가 확인해 추가 답변을 답니다.',
-    '아래에서 강연 주제를 고르시거나, 예상 Q&A · 실시간 질문 보드 · 실습 자료를 바로 여실 수 있습니다.',
+    '질문할 강의를 아래에서 먼저 골라 주세요. 고르시면 그 강의에 맞는 세부 주제 버튼을 보여 드릴게요.',
+    '궁금한 점을 그대로 보내 주시면 AI가 바로 1차 답변을 드리고, 강사가 확인해 추가 답변을 답니다.',
   ].join('\n');
 
   const themed = topicCard(topics, baseUrl);
@@ -131,13 +162,17 @@ export function welcomeCard(topics: Topic[], baseUrl: string): SkillResponse {
     template: {
       outputs: [{ simpleText: { text: greeting } }, ...themed.template.outputs],
       quickReplies: [
-        { action: 'message', label: '예상 Q&A 보기', messageText: '예상 Q&A' },
+        ...lectureQuickReplies(topics),
         { action: 'webLink', label: '실시간 질문 보드', webLinkUrl: baseUrl },
-        { action: 'message', label: '강연 실습 파일', messageText: '강연 실습 파일' },
         { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
       ],
     },
   };
+}
+
+/** 지금 강의 선택 버튼만 보여 줄 때 (잡담·질문 전 강의 미선택) */
+export function lectureChoiceOnly(text: string, topics: Topic[] = TOPICS): SkillResponse {
+  return simpleText(text, lectureQuickReplies(topics));
 }
 
 /* ── 예상 Q&A 카드 ───────────────────────────────────────────────────── */
@@ -170,17 +205,17 @@ export function faqCard(
       messageText: `예상 Q&A ${topic.id} ${page + 1}`,
     });
   } else {
-    buttons.push({ label: '주제 바꾸기', messageText: '주제 선택' });
+    buttons.push({ label: '강의 바꾸기', messageText: '강의 선택' });
   }
 
   const quickReplies: QuickReply[] = [
     { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
     { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
-    { action: 'message', label: '주제 바꾸기', messageText: '주제 선택' },
+    { action: 'message', label: '강의 바꾸기', messageText: '강의 선택' },
   ];
 
   return listCard(
-    `${topic.short} 자주 묻는 질문 ${page > 1 ? `(${page}쪽)` : ''}`.trim(),
+    `${topic.emoji} ${topic.short} 자주 묻는 질문 ${page > 1 ? `(${page}쪽)` : ''}`.trim(),
     items,
     quickReplies,
     buttons
@@ -193,7 +228,7 @@ export function faqAnswerQuickReplies(topicId: TopicId, baseUrl: string): QuickR
     { action: 'message', label: '예상 Q&A 더 보기', messageText: `예상 Q&A ${topicId}` },
     { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
     { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
-    { action: 'message', label: '주제 바꾸기', messageText: '주제 선택' },
+    { action: 'message', label: '강의 바꾸기', messageText: '강의 선택' },
   ];
 }
 
@@ -203,17 +238,17 @@ export function afterAnswerQuickReplies(baseUrl: string): QuickReply[] {
     { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
     { action: 'message', label: '예상 Q&A 보기', messageText: '예상 Q&A' },
     { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
-    { action: 'message', label: '주제 바꾸기', messageText: '주제 선택' },
+    { action: 'message', label: '강의 바꾸기', messageText: '강의 선택' },
   ];
 }
 
-/** 주제를 고른 직후 */
-export function afterTopicQuickReplies(baseUrl: string): QuickReply[] {
+/** 강의를 고른 직후 — 세부 주제 버튼 + 예상 Q&A 전체 + 강의 바꾸기 */
+export function afterTopicQuickReplies(topicId: TopicId, baseUrl: string): QuickReply[] {
   return [
-    { action: 'message', label: '예상 Q&A 보기', messageText: '예상 Q&A' },
+    ...subtopicQuickReplies(topicId),
+    { action: 'message', label: '예상 Q&A 전체', messageText: `예상 Q&A ${topicId}` },
+    { action: 'message', label: '강의 바꾸기', messageText: '강의 선택' },
     { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
-    { action: 'message', label: '주제 바꾸기', messageText: '주제 선택' },
-    { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
   ];
 }
 

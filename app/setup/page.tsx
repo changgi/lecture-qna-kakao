@@ -52,8 +52,9 @@ GET  ${origin}/api/kakao/skill   (상태 확인용)`}</code>
           </li>
           <li>
             <b>파라미터(선택)</b> — 블록에 <code>topic</code> 파라미터를 만들고 값
-            <code>fiu / ax / archive / etc</code> 중 하나를 넘기면, 그 주제로 바로 연결됩니다.
-            (없어도 사용자가 &quot;주제 fiu&quot;처럼 고를 수 있습니다.)
+            <code>fiu / ax / archive / etc</code> 중 하나를 넘기면, 그 강의로 바로 연결됩니다.
+            (없어도 사용자가 "강의 fiu"처럼 고를 수 있습니다.) <code>subtopic</code> 파라미터로 세부 주제 id
+            (예: <code>fiu-mask</code>)를 넘길 수도 있습니다.
           </li>
           <li>
             <b>배포</b> — [배포]에서 봇을 배포하고 채널을 연결하면 카톡에서 대화가 시작됩니다.
@@ -72,16 +73,24 @@ GET  ${origin}/api/kakao/skill   (상태 확인용)`}</code>
           </thead>
           <tbody>
             <tr>
-              <td>안녕하세요 / 시작 / (빈 값)</td>
-              <td>강연 주제 4개를 listCard로 보여 주고 선택을 유도</td>
+              <td>안녕 / 안녕하세요 / 시작 / (빈 값)</td>
+              <td>인사말 + 강의 선택 카드(4개) + 강의 버튼 — 바로 강의별로 골라 질문할 수 있습니다</td>
             </tr>
             <tr>
-              <td>주제 fiu · 주제 ax · 주제 archive · 주제 etc</td>
-              <td>해당 주제로 연결하고 &quot;질문을 보내 달라&quot;고 안내</td>
+              <td>나 배곺 · 배고파 · ㅋㅋ · 화이팅 · 감사합니다 · 네 · 하이 …</td>
+              <td>일상 잡담·오타·초단문은 <b>Q&amp;A 보드에 접수하지 않고</b> 재치 있게 1~2줄 받아친 뒤 강의 선택 버튼만 보여 줍니다</td>
+            </tr>
+            <tr>
+              <td>강의 fiu · 강의 archive · 강의 etc · 강의 ax<br />또는 &quot;12/21 FIU 특강&quot; 같은 강의 이름</td>
+              <td>강의를 연결하고 그 강의에 맞는 <b>세부 주제 버튼</b> 4개를 보여 줍니다</td>
+            </tr>
+            <tr>
+              <td>세부 fiu-mask · 세부 ar-lacuna … (세부 주제 버튼)</td>
+              <td>그 세부 주제의 예상 Q&amp;A 카드를 먼저 보여 줍니다</td>
             </tr>
             <tr>
               <td>예상 Q&amp;A · 자주 묻는 질문</td>
-              <td>선택한 주제의 예상 Q&amp;A 5문항을 listCard로 표시 (다음 5개 버튼)</td>
+              <td>선택한 강의의 예상 Q&amp;A 5문항을 listCard로 표시 (다음 5개 버튼)</td>
             </tr>
             <tr>
               <td>예상Q&amp;A fiu-1</td>
@@ -93,7 +102,7 @@ GET  ${origin}/api/kakao/skill   (상태 확인용)`}</code>
             </tr>
             <tr>
               <td>그 밖의 문장 (질문)</td>
-              <td>주제 지식베이스/생성형으로 즉답 → DB 저장 → 보드에 익명으로 게시</td>
+              <td>강의를 고른 뒤: 강의 지식베이스/생성형으로 즉답 → DB 저장 → 보드에 익명으로 게시.<br />강의를 아직 고르지 않았으면 질문을 기억해 두고 강의 선택을 먼저 받습니다(누르면 바로 답변). <code>kofiu.archives.ai.kr</code> 링크는 FIU 특강 질문일 때만 붙습니다.</td>
             </tr>
           </tbody>
         </table>

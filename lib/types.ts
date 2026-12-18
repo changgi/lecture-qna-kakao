@@ -2,6 +2,8 @@ export type TopicId = 'fiu' | 'ax' | 'archive' | 'etc';
 
 export interface Topic {
   id: TopicId;
+  /** 강의 선택 버튼 앞에 붙는 이모지 */
+  emoji: string;
   /** 아주 짧은 배지용 이름 */
   short: string;
   /** 화면 제목용 이름 */
@@ -12,6 +14,18 @@ export interface Topic {
   desc: string;
   /** 배지 색 */
   tone: 'blue' | 'teal' | 'amber' | 'slate';
+}
+
+/** 강의를 고른 뒤 보여 주는 세부 주제 버튼 */
+export interface SubTopic {
+  /** 전역 고유 id — 카톡 메시지 "세부 <id>" 로도 쓴다 */
+  id: string;
+  topic: TopicId;
+  /** 버튼 라벨 (카톡 quickReply 14자 이내) */
+  label: string;
+  desc: string;
+  /** 버튼을 눌렀을 때 먼저 보여 줄 예상 Q&A id */
+  faqIds: string[];
 }
 
 export interface FaqEntry {

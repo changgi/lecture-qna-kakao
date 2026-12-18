@@ -77,12 +77,11 @@ function kbAnswer(topicId: TopicId, text: string, startedAt: number): AiAnswer {
   }
 
   const related = ranked.filter((r) => r.score >= 0.14).slice(0, 2);
-  const topic = TOPIC_MAP[topicId];
   const relatedLine = related.length
-    ? `\n\n비슷한 질문으로는 이런 것이 있습니다.\n${related.map((r) => `· ${r.entry.q}`).join('\n')}`
+    ? `\n\n이런 질문도 함께 살펴보세요.\n${related.map((r) => `· ${r.entry.q}`).join('\n')}`
     : '';
   return {
-    text: `질문을 남겨 주셔서 감사합니다. "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"에 대해 준비된 답변에서 정확히 일치하는 내용을 찾지 못했습니다. ${topic.short} 주제의 핵심 자료(강의 포털 kofiu.archives.ai.kr·고문서 도구·기록관리 MCP)를 기준으로 강사가 확인한 뒤 추가 답변을 달아 드리겠습니다.${relatedLine}`,
+    text: `질문 잘 받았어요! 준비된 답변 중에 딱 맞는 내용이 아직 없어서, 강사가 직접 확인한 뒤 추가 답변을 달아 드리겠습니다.${relatedLine}`,
     source: 'fallback',
     latencyMs: Date.now() - startedAt,
   };
