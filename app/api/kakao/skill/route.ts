@@ -18,6 +18,8 @@ import {
   type SkillResponse,
 } from '@/lib/kakao';
 import { detectSmallTalk, isGreeting, matchLectureIntent } from '@/lib/smalltalk';
+import { resourceReply } from '@/lib/notices';
+import { isResourceIntent, matchResourceIntent } from '@/lib/resources';
 import {
   clearPendingQuestion,
   getPendingQuestion,
@@ -89,6 +91,7 @@ function lecturePicker(base: string): SkillResponse {
       ],
       quickReplies: [
         ...lectureQuickReplies(TOPICS),
+        { action: 'message', label: '📎 자료실', messageText: '자료실' },
         { action: 'webLink', label: '실시간 질문 보드', webLinkUrl: base },
       ],
     },
@@ -221,6 +224,16 @@ async function handle(
   if (topicSelect) {
     return selectLecture(topicSelect[1].toLowerCase() as TopicId, uid, base);
   }
+
+  // ②-b 공지·자료·링크 키워드 — 질문으로 접수하지 않고 바로 카드로 안내한다
+  //      ("공지"·"자료"·"자료실"·"강의자료"·"링크"·"자료 포털"·"질문 보드" … , 또는 블록 파라미터 resource)
+  if (isResourceIntent(params.resource)) {
+    return resourceReply(params.resource, base);
+  }
+  const resource = matchResourceIntent(params.resource) ?? matchResourceIntent(utterance);
+  if (resource) {
+    return resourceReply(resource, base);
+  }
   if (/^(?:(?:주제|강의|강연)\s*(?:선택|바꾸기|변경|목록|고르기)?|처음으로|처음|reset)$/i.test(utterance)) {
     return lecturePicker(base);
   }
@@ -345,12 +358,15 @@ export async function GET(req: Request) {
   const base = baseUrl(req);
   return NextResponse.json(
     simpleText(
-      `강연 실시간 Q&A 스킬이 정상 동작 중입니다.\n강의 ${TOPICS.length}개 · 예상 Q&A ${Object.keys(FAQ_BY_ID).length}문항\n아래에서 강의를 골라 질문해 보세요.`,
+      `강연 실시간 Q&A 스킬이 정상 동작 중입니다.\n강의 ${TOPICS.length}개 · 예상 Q&A ${Object.keys(FAQ_BY_ID).length}문항\n「📢 공지」·「📎 자료실」·「🔗 링크 모음」이라고 보내도 바로 안내해 드립니다.\n아래에서 강의를 골라 질문해 보세요.`,
       [
         { action: 'message', label: '🏦 FIU 특강', messageText: `${TOPIC_PREFIX}fiu` },
         { action: 'message', label: '📜 고문서·기록관리', messageText: `${TOPIC_PREFIX}archive` },
         { action: 'message', label: '💼 AI 실무·커리어', messageText: `${TOPIC_PREFIX}etc` },
         { action: 'message', label: '🛠 기타 강연 질문', messageText: `${TOPIC_PREFIX}ax` },
+        { action: 'message', label: '📢 공지', messageText: '공지' },
+        { action: 'message', label: '📎 자료실', messageText: '자료실' },
+        { action: 'message', label: '🔗 링크 모음', messageText: '링크 모음' },
         { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: base },
       ]
     ),

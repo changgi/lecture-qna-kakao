@@ -163,6 +163,7 @@ export function welcomeCard(topics: Topic[], baseUrl: string): SkillResponse {
       outputs: [{ simpleText: { text: greeting } }, ...themed.template.outputs],
       quickReplies: [
         ...lectureQuickReplies(topics),
+        ...resourceQuickReplies(),
         { action: 'webLink', label: '실시간 질문 보드', webLinkUrl: baseUrl },
         { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
       ],
@@ -174,6 +175,24 @@ export function welcomeCard(topics: Topic[], baseUrl: string): SkillResponse {
 export function lectureChoiceOnly(text: string, topics: Topic[] = TOPICS): SkillResponse {
   return simpleText(text, lectureQuickReplies(topics));
 }
+
+/* ── 공지·자료·링크 버튼 ─────────────────────────────────────────────── */
+
+/** 첫 화면·카드에 붙는 공지·자료실·링크 모음 버튼 (라벨 14자 이내) */
+export function resourceQuickReplies(): QuickReply[] {
+  return [
+    { action: 'message', label: '📢 공지', messageText: '공지' },
+    { action: 'message', label: '📎 자료실', messageText: '자료실' },
+    { action: 'message', label: '🔗 링크 모음', messageText: '링크 모음' },
+  ];
+}
+
+/** 다른 카드들에 곁들이는 자료실 버튼 하나 */
+export const MATERIALS_QUICK_REPLY: QuickReply = {
+  action: 'message',
+  label: '📎 자료실',
+  messageText: '자료실',
+};
 
 /* ── 예상 Q&A 카드 ───────────────────────────────────────────────────── */
 
@@ -227,6 +246,7 @@ export function faqAnswerQuickReplies(topicId: TopicId, baseUrl: string): QuickR
   return [
     { action: 'message', label: '예상 Q&A 더 보기', messageText: `예상 Q&A ${topicId}` },
     { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
+    { ...MATERIALS_QUICK_REPLY },
     { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
     { action: 'message', label: '강의 바꾸기', messageText: '강의 선택' },
   ];
@@ -237,6 +257,7 @@ export function afterAnswerQuickReplies(baseUrl: string): QuickReply[] {
   return [
     { action: 'message', label: '내 질문 확인', messageText: '내 질문 확인' },
     { action: 'message', label: '예상 Q&A 보기', messageText: '예상 Q&A' },
+    { ...MATERIALS_QUICK_REPLY },
     { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
     { action: 'message', label: '강의 바꾸기', messageText: '강의 선택' },
   ];
@@ -247,6 +268,7 @@ export function afterTopicQuickReplies(topicId: TopicId, baseUrl: string): Quick
   return [
     ...subtopicQuickReplies(topicId),
     { action: 'message', label: '예상 Q&A 전체', messageText: `예상 Q&A ${topicId}` },
+    { ...MATERIALS_QUICK_REPLY },
     { action: 'message', label: '강의 바꾸기', messageText: '강의 선택' },
     { action: 'webLink', label: '실시간 Q&A 웹 보기', webLinkUrl: baseUrl },
   ];

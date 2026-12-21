@@ -10,6 +10,10 @@
 
 const BASE = (process.argv[2] || process.env.BASE_URL || 'http://localhost:3000').replace(/\/$/, '');
 const PIN = process.env.HOST_PIN || '1212';
+const LECTURE_PORTAL_URL = 'https://kofiu.archives.ai.kr/';
+const OFFLINE_PPTX_URL = 'https://drive.google.com/file/d/1H0u4lmRa0GDEwz_1Ak4_-WR6eJ4-CcXh/view';
+const SCRIPT_PDF_URL = 'https://drive.google.com/file/d/1zClJPJgbTIhIXtml-mVg-Tcevel1AKzZ/view';
+const DRIVE_FOLDER_URL = 'https://drive.google.com/drive/folders/1nPFqMIQLL6Ppw1_BwlyKlDBVg3P7k1p6';
 const UID = `e2e-user-${Date.now()}`;
 const UID2 = `${UID}-b`;
 const stamp = new Date().toISOString();
@@ -126,6 +130,12 @@ async function main() {
       ['강의 fiu', '강의 archive', '강의 etc', '강의 ax'].every((m) => msgs.includes(m)),
       JSON.stringify(msgs)
     );
+    check(
+      '첫 화면에 공지·자료실·링크 모음 버튼',
+      ['공지', '자료실', '링크 모음'].every((m) => msgs.includes(m)),
+      JSON.stringify(qrLabels(json))
+    );
+    check('첫 화면 quickReply 10개 이하', qr(json).length <= 10, `${qr(json).length}개`);
   });
 
   /* 3b. 인사("안녕") → 강의 선택 카드 */
@@ -202,6 +212,67 @@ async function main() {
     const text = allText(json);
     check('FIU 강의 연결 안내', text.includes('12/21 FIU 생성형 AI 특강'));
     check('세부 주제 quickReplies', qrLabels(json).includes('망분리·0바이트 마스킹'));
+  });
+
+  /* 4b. 공지·자료·링크 키워드 — 보드에 접수하지 않고 카드로 응답 */
+  await timed('4b. "공지"·"자료"·"자료실"·"강의자료"·"링크" 키워드 → 공지·자료실·링크 카드', async () => {
+    const before = await boardTotal();
+
+    const notice = await skill('공지');
+    const nt = allText(notice.json);
+    check('공지 200', notice.status === 200);
+    check('공지에 공식 제목', nt.includes('FIU 맞춤형 생성형 인공지능(AI) 활용 역량 강화'));
+    check('공지에 일시·방식', nt.includes('2026-12-21(월) 14:00~16:00') && nt.includes('온나라 PC영상회의'));
+    check('공지에 질문 방법 안내', nt.includes('실시간 Q&A 보드') && nt.includes('채팅'));
+    check('공지에 자료실 버튼', qrMessages(notice.json).includes('자료실'));
+    check('공지에 내부용 정보 없음', !/\/host|1212/.test(nt));
+
+    const resourceUrls = [LECTURE_PORTAL_URL, OFFLINE_PPTX_URL, SCRIPT_PDF_URL, DRIVE_FOLDER_URL];
+    for (const kw of ['자료', '자료실', '강의자료', '자료실 보여줘']) {
+      const r = await skill(kw);
+      const card = outputs(r.json).find((o) => o.listCard)?.listCard;
+      const links = qr(r.json)
+        .filter((x) => x.action === 'webLink')
+        .map((x) => x.webLinkUrl);
+      check(`"${kw}" 200 · 자료실 listCard`, r.status === 200 && Boolean(card?.header?.title?.includes('자료실')), card?.header?.title ?? '');
+      check(
+        `"${kw}" 카드 항목 4개(포털·PPTX·스크립트·폴더)`,
+        card?.items?.length === 4 &&
+          ['자료 포털', '자료 PPTX', '자료 스크립트', '자료 폴더'].every((m) => card.items.some((it) => it.messageText === m)),
+        JSON.stringify(card?.items?.map((it) => it.title) ?? [])
+      );
+      check(`"${kw}" webLink 4개`, resourceUrls.every((u) => links.includes(u)), JSON.stringify(links));
+    }
+
+    const linksRes = await skill('링크');
+    const linkCard = outputs(linksRes.json).find((o) => o.listCard)?.listCard;
+    check('"링크" → 링크 모음 카드', Boolean(linkCard?.header?.title?.includes('링크 모음')), linkCard?.header?.title ?? '');
+    const linkUrls = qr(linksRes.json)
+      .filter((x) => x.action === 'webLink')
+      .map((x) => x.webLinkUrl);
+    check(
+      '링크 모음에 포털·실시간 보드·자료 폴더',
+      linkUrls.includes(LECTURE_PORTAL_URL) && linkUrls.includes(BASE) && linkUrls.includes(DRIVE_FOLDER_URL),
+      JSON.stringify(linkUrls)
+    );
+    check('링크 모음에 내부 콘솔 없음', !allText(linksRes.json).includes('/host'));
+
+    const hub = await skill('📎 공지·자료');
+    check(
+      '"공지·자료" 허브 카드 → 세 카드 버튼',
+      outputs(hub.json).some((o) => o.listCard?.header?.title?.includes('공지')) &&
+        ['공지', '자료실', '링크 모음'].every((m) => qrMessages(hub.json).includes(m))
+    );
+
+    const portal = await skill('자료 포털');
+    check(
+      '"자료 포털" → 포털 링크 안내',
+      allText(portal.json).includes(LECTURE_PORTAL_URL) &&
+        qr(portal.json).some((x) => x.action === 'webLink' && x.webLinkUrl === LECTURE_PORTAL_URL)
+    );
+
+    const after = await boardTotal();
+    check('공지·자료·링크 키워드는 Q&A 보드에 접수되지 않음', after === before, `before ${before} → after ${after}`);
   });
 
   /* 5. 예상 Q&A 목록 */

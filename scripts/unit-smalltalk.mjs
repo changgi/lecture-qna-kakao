@@ -9,6 +9,16 @@ import assert from 'node:assert/strict';
 
 import { compact, detectSmallTalk, isGreeting, matchLectureIntent } from '../lib/smalltalk.ts';
 import { FAQ, FAQ_BY_ID, SUBTOPICS, TOPICS, findSubtopic, subtopicsOfTopic } from '../lib/topics.ts';
+import {
+  DRIVE_FOLDER_URL,
+  LECTURE_HOW,
+  LECTURE_PORTAL_URL,
+  LECTURE_TITLE,
+  LECTURE_WHEN,
+  OFFLINE_PPTX_URL,
+  SCRIPT_PDF_URL,
+  matchResourceIntent,
+} from '../lib/resources.ts';
 
 let pass = 0;
 let fail = 0;
@@ -132,6 +142,61 @@ check('세부 주제 id 유일 · faqIds 모두 존재', () => {
   }
 });
 check('예상 Q&A 24문항 그대로', () => assert.equal(FAQ.length, 24));
+
+console.log('\x1b[1m4. 공지·자료·링크 키워드 블록\x1b[0m');
+const RESOURCE_CASES = [
+  ['공지', 'notice'],
+  ['공지사항', 'notice'],
+  ['오늘 공지 보여줘', 'notice'],
+  ['자료', 'materials'],
+  ['자료실', 'materials'],
+  ['강의자료', 'materials'],
+  ['강의 자료', 'materials'],
+  ['PPTX', 'materials'],
+  ['스크립트', 'materials'],
+  ['자료실 보여줘', 'materials'],
+  ['오늘 자료 어디 있어요', 'materials'],
+  ['링크', 'links'],
+  ['링크 모음', 'links'],
+  ['공지·자료', 'hub'],
+  ['자료 포털', 'portal'],
+  ['질문 보드', 'board'],
+  ['오프라인 PPTX', 'pptx'],
+  ['자료 스크립트', 'script'],
+  ['자료 폴더', 'folder'],
+];
+for (const [text, expected] of RESOURCE_CASES) {
+  check(`키워드 ${JSON.stringify(text)} → ${expected}`, () => assert.equal(matchResourceIntent(text), expected));
+}
+const RESOURCE_NOT_QUESTIONS = [
+  '자료를 어떻게 올리나요?',
+  'PPTX 파일이 안 열려요',
+  'FIU 특강은 어떤 내용인가요?',
+  '링크가 깨졌는데 어떻게 하나요?',
+  '강의 일정이 언제예요',
+  '공지사항에 뭐라고 쓰여 있나요?',
+];
+for (const text of RESOURCE_NOT_QUESTIONS) {
+  check(`질문 문장은 키워드로 가로채지 않음: ${JSON.stringify(text)}`, () => {
+    assert.equal(matchResourceIntent(text), null);
+  });
+}
+check('공지 내용 — 공식 제목·일시·방식', () => {
+  assert.equal(LECTURE_TITLE, 'FIU 맞춤형 생성형 인공지능(AI) 활용 역량 강화');
+  assert.equal(LECTURE_WHEN, '2026-12-21(월) 14:00~16:00');
+  assert.ok(LECTURE_HOW.includes('온나라 PC영상회의'));
+});
+check('자료 링크 — 확인된 공개 주소', () => {
+  assert.equal(LECTURE_PORTAL_URL, 'https://kofiu.archives.ai.kr/');
+  assert.ok(OFFLINE_PPTX_URL.startsWith('https://drive.google.com/file/d/1H0u4lmRa0GDEwz_1Ak4_-WR6eJ4-CcXh/'));
+  assert.ok(SCRIPT_PDF_URL.startsWith('https://drive.google.com/file/d/1zClJPJgbTIhIXtml-mVg-Tcevel1AKzZ/'));
+  assert.equal(DRIVE_FOLDER_URL, 'https://drive.google.com/drive/folders/1nPFqMIQLL6Ppw1_BwlyKlDBVg3P7k1p6');
+});
+check('내부용 정보(/host·PIN) 없음', () => {
+  for (const v of [LECTURE_TITLE, LECTURE_HOW, LECTURE_PORTAL_URL, OFFLINE_PPTX_URL, SCRIPT_PDF_URL, DRIVE_FOLDER_URL]) {
+    assert.ok(!/\/host|1212|pin/i.test(v), v);
+  }
+});
 
 console.log(`\n\x1b[1m결과: ${pass} 통과 · ${fail} 실패\x1b[0m`);
 if (fail > 0) process.exitCode = 1;
