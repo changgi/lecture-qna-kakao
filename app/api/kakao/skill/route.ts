@@ -12,6 +12,7 @@ import {
   hashUser,
   lectureQuickReplies,
   listCard,
+  resourceQuickReplies,
   simpleText,
   topicCard,
   welcomeCard,
@@ -91,11 +92,16 @@ function lecturePicker(base: string): SkillResponse {
       ],
       quickReplies: [
         ...lectureQuickReplies(TOPICS),
-        { action: 'message', label: '📎 자료실', messageText: '자료실' },
+        ...resourceQuickReplies(),
         { action: 'webLink', label: '실시간 질문 보드', webLinkUrl: base },
       ],
     },
   };
+}
+
+/** 강의 버튼 4개 + 📢 공지·📎 자료실·🔗 링크 모음 3개 (quickReply 7개) */
+function menuQuickReplies() {
+  return [...lectureQuickReplies(TOPICS), ...resourceQuickReplies()];
 }
 
 function formatQuestionForKakao(q: Question, index: number): string {
@@ -251,15 +257,19 @@ async function handle(
     return selectLecture(intent, uid, base);
   }
 
-  // ⑤ 첫 진입·인사·도움말 → 인사말 + 강의 선택 카드/버튼
-  if (!utterance || /^(시작|도움말|도움|help|\?)$/i.test(utterance) || isGreeting(utterance)) {
+  // ⑤ 첫 진입·인사·도움말 → 사용법 3줄 + 메뉴 허브 카드(강의 4개) + 버튼 9개
+  if (
+    !utterance ||
+    /^(시작|도움말|도움|메뉴|사용법|사용방법|이렇게|help|\?)$/i.test(utterance) ||
+    isGreeting(utterance)
+  ) {
     return welcomeCard(TOPICS, base);
   }
 
   // ⑥ 일상 잡담·오타·초단문 — 절대 질문으로 접수하지 않는다
   const smallTalk = detectSmallTalk(utterance);
   if (smallTalk) {
-    return simpleText(`${smallTalk.reply}\n\n질문할 강의를 먼저 골라 주세요 👇`, lectureQuickReplies(TOPICS));
+    return simpleText(`${smallTalk.reply}\n\n질문할 강의를 먼저 골라 주세요 👇`, menuQuickReplies());
   }
 
   // ⑦ 예상 Q&A 항목 선택 — "예상Q&A fiu-1" (목록보다 먼저 판정)
@@ -301,7 +311,7 @@ async function handle(
     if (mine.length === 0) {
       return simpleText(
         '아직 남기신 질문이 없습니다.\n질문할 강의를 고르신 뒤 궁금한 점을 그대로 보내 주시면 AI가 바로 1차 답변을 드립니다.',
-        lectureQuickReplies(TOPICS)
+        menuQuickReplies()
       );
     }
     const body = mine.map((q, i) => formatQuestionForKakao(q, i + 1)).join('\n\n');
@@ -316,7 +326,7 @@ async function handle(
     await setPendingQuestion(uid, utterance);
     return simpleText(
       '좋은 질문이에요! 답변을 드릴 강의를 먼저 골라 주세요.\n아래 버튼을 누르면 방금 보내신 질문에 바로 답해 드릴게요.',
-      lectureQuickReplies(TOPICS)
+      menuQuickReplies()
     );
   }
   return answerAsQuestion(linked, utterance, uid, base, false);

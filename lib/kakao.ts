@@ -145,22 +145,41 @@ export function subtopicQuickReplies(topicId: TopicId): QuickReply[] {
 
 /* ── 첫 진입 인사 카드 ───────────────────────────────────────────────── */
 
+/** 첫 화면 허브 카드 제목 — 카톡에는 드롭다운이 없어 카드 제목으로 사용법을 알린다 */
+export const WELCOME_TITLE = '송창기 강연 실시간 Q&A — 이렇게 쓰세요';
+
 /**
- * 채널 첫 진입(웰컴)·인사 — 인사말과 강의 선택 카드/버튼을 한 응답에 담는다.
+ * 채널 첫 진입(웰컴)·인사·도움말 — 사용법 3줄 + 메뉴 허브 카드(강의 4개) + 7버튼.
  * 카톡 응답은 outputs 최대 3개·quickReplies 최대 10개까지 허용된다.
+ *
+ * ※ 카카오톡 채팅방에 들어올 때 보이는 "안녕하세요. 무엇을 도와드릴까요?" 는
+ *    카카오가 진입 안내용으로 고정 표시하는 문구라 바꿀 수 없다.
+ *    웰컴 블록도 사용자당 최초 1회만 불리므로, 언제든 다시 보이게 하려면
+ *    아무 말이나 보내면 이 허브 카드가 나오게 해 두고(여기),
+ *    챗봇 하단 메뉴는 오픈빌더 「봇 리스트 메뉴」로 띄운다.
  */
 export function welcomeCard(topics: Topic[], baseUrl: string): SkillResponse {
   const greeting = [
     '안녕하세요. 송창기 강사의 「강연 실시간 Q&A」입니다.',
-    '질문할 강의를 아래에서 먼저 골라 주세요. 고르시면 그 강의에 맞는 세부 주제 버튼을 보여 드릴게요.',
-    '궁금한 점을 그대로 보내 주시면 AI가 바로 1차 답변을 드리고, 강사가 확인해 추가 답변을 답니다.',
+    '',
+    '① 아래에서 강의를 고르고 질문을 보내면 AI 1차 답변 + 강사 추가 답변',
+    "② '자료'라고 보내면 특강 자료(강의 포털·오프라인 PPTX·발표 스크립트)",
+    "③ '공지'·'링크'라고 보내면 공지와 링크 모음도 바로",
   ].join('\n');
 
-  const themed = topicCard(topics, baseUrl);
+  const hubCard = listCard(
+    WELCOME_TITLE,
+    topics.map((t) => ({
+      title: lectureLabel(t),
+      description: `${t.meta} — ${t.desc}`,
+      action: 'message' as const,
+      messageText: `${LECTURE_PREFIX}${t.id}`,
+    }))
+  );
   return {
     version: '2.0',
     template: {
-      outputs: [{ simpleText: { text: greeting } }, ...themed.template.outputs],
+      outputs: [{ simpleText: { text: greeting } }, ...hubCard.template.outputs],
       quickReplies: [
         ...lectureQuickReplies(topics),
         ...resourceQuickReplies(),

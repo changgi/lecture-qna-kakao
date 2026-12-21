@@ -106,12 +106,19 @@ async function main() {
     check('quickReplies 포함', Array.isArray(json.template?.quickReplies));
   });
 
-  /* 3. 첫 진입(빈 발화) → 강의 선택 카드 */
-  await timed('3. 빈 발화 → 강의 선택 listCard + 강의 버튼', async () => {
+  /* 3. 첫 진입(빈 발화) → 사용법+메뉴 허브 카드 */
+  await timed('3. 빈 발화 → 사용법 허브 카드(강의 선택) + 버튼', async () => {
     const { status, json } = await skill('');
     check('응답 200', status === 200);
     const card = outputs(json).find((o) => o.listCard)?.listCard;
     check('listCard 반환', Boolean(card), card?.header?.title ?? '');
+    check('허브 카드 제목', card?.header?.title === '송창기 강연 실시간 Q&A — 이렇게 쓰세요', card?.header?.title ?? '');
+    const usage = outputs(json).find((o) => o.simpleText)?.simpleText?.text ?? '';
+    check(
+      '사용법 3줄(① ② ③)',
+      usage.includes('①') && usage.includes('②') && usage.includes('③') && usage.includes("'자료'") && usage.includes("'공지'") && usage.includes("'링크'"),
+      usage.slice(0, 60)
+    );
     check('강의 4개', card?.items?.length === 4, `${card?.items?.length ?? 0}개`);
     check(
       '강의 버튼 제목 (요청한 4개)',
@@ -136,15 +143,22 @@ async function main() {
       JSON.stringify(qrLabels(json))
     );
     check('첫 화면 quickReply 10개 이하', qr(json).length <= 10, `${qr(json).length}개`);
+    check(
+      '허브 버튼 7개(강의 4 + 공지·자료실·링크 모음)',
+      ['강의 fiu', '강의 archive', '강의 etc', '강의 ax', '공지', '자료실', '링크 모음'].every((m) => msgs.includes(m)),
+      JSON.stringify(qrLabels(json))
+    );
   });
 
-  /* 3b. 인사("안녕") → 강의 선택 카드 */
-  await timed('3b. "안녕" → 인사 카드(강의 선택)', async () => {
-    const { json } = await skill('안녕');
-    const card = outputs(json).find((o) => o.listCard)?.listCard;
-    check('listCard 반환', Boolean(card), card?.header?.title ?? '');
-    check('강의 4개', card?.items?.length === 4, `${card?.items?.length ?? 0}개`);
-    check('로봇 문구 없음', !allText(json).includes('무엇을 원하는지'));
+  /* 3b. 인사("안녕")·"메뉴"·"도움말" → 같은 허브 카드 */
+  await timed('3b. "안녕"·"메뉴"·"도움말" → 허브 카드(강의 선택)', async () => {
+    for (const word of ['안녕', '메뉴', '도움말']) {
+      const { json } = await skill(word);
+      const card = outputs(json).find((o) => o.listCard)?.listCard;
+      check(`${JSON.stringify(word)} listCard 반환`, Boolean(card), card?.header?.title ?? '');
+      check(`${JSON.stringify(word)} 강의 4개`, card?.items?.length === 4, `${card?.items?.length ?? 0}개`);
+      check(`${JSON.stringify(word)} 로봇 문구 없음`, !allText(json).includes('무엇을 원하는지'));
+    }
   });
 
   /* 3c. 일상 잡담·오타 필터 — 절대 보드에 접수되지 않는다 */
@@ -162,9 +176,9 @@ async function main() {
         !text.includes('정확히 일치') &&
         text.includes('질문할 강의를 먼저 골라 주세요') &&
         !outputs(json).some((o) => o.listCard) &&
-        msgs.length === 4 &&
-        ['강의 fiu', '강의 archive', '강의 etc', '강의 ax'].every((m) => msgs.includes(m));
-      check(`잡담 필터: ${JSON.stringify(s)} → 재치 응답 + 강의 버튼만`, ok, text.slice(0, 40));
+        msgs.length === 7 &&
+        ['강의 fiu', '강의 archive', '강의 etc', '강의 ax', '공지', '자료실', '링크 모음'].every((m) => msgs.includes(m));
+      check(`잡담 필터: ${JSON.stringify(s)} → 재치 응답 + 강의·공지·자료실·링크 버튼`, ok, text.slice(0, 40));
     }
     const after = await boardTotal();
     check('잡담은 Q&A 보드에 접수되지 않음', after === before, `before ${before} → after ${after}`);
@@ -305,7 +319,12 @@ async function main() {
     const first = await skill(pendingQuestion, UID2);
     const firstText = allText(first.json);
     check('강의 선택 안내', firstText.includes('강의를 먼저 골라 주세요'));
-    check('강의 버튼 4개만', qrMessages(first.json).length === 4 && qrMessages(first.json).includes('강의 fiu'));
+    check(
+      '강의·공지·자료실·링크 버튼 7개(menuQuickReplies)',
+      qrMessages(first.json).length === 7 &&
+        ['강의 fiu', '공지', '자료실', '링크 모음'].every((m) => qrMessages(first.json).includes(m)),
+      JSON.stringify(qrLabels(first.json))
+    );
     const mid = await boardTotal();
     check('선택 전에는 보드에 접수되지 않음', mid === before, `before ${before} → mid ${mid}`);
 
