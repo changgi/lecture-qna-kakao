@@ -92,7 +92,7 @@ async function main() {
     const json = await res.json();
     check('health 200', res.status === 200);
     check('저장소 백엔드 확인', Boolean(json.storage), json.storage);
-    check('예상 Q&A 24문항', json.seededFaq === 24, `${json.seededFaq}문항`);
+    check('예상 Q&A 26문항', json.seededFaq === 26, `${json.seededFaq}문항`);
     check('강의 4개', json.topics === 4, `${json.topics}개`);
     check('LLM 설정 상태 표시', typeof json.llm === 'string', json.llm);
   });
@@ -348,6 +348,43 @@ async function main() {
     check('보드 게시 안내', text.includes('보드'));
     check('FIU 질문에는 kofiu.archives.ai.kr 링크 포함', text.includes('https://kofiu.archives.ai.kr'));
     check('로봇 문구 없음', !text.includes('정확히 일치'));
+  });
+
+  /* 8b. R1~R13 정의 질문 — 임계값·민감도 답변으로 가던 오답 수정 */
+  const UID3 = `${UID}-c`;
+  await timed('8b. "R1-13은 무엇이죠?" → R1~R13 정의 답변(조정 질문은 기존 답변 유지)', async () => {
+    const sel = await skill('강의 fiu', UID3);
+    check('8b 사용자 FIU 강의 연결', sel.status === 200 && allText(sel.json).includes('12/21 FIU 생성형 AI 특강'));
+    const { status, json } = await skill('R1-13은 무엇이죠?', UID3);
+    const text = allText(json);
+    const aiBody = text.split('관련 예상 Q&A')[0];
+    check('응답 200', status === 200);
+    check('AI 1차 답변 표시', text.includes('AI 1차 답변'));
+    check('13개 번호 탐지 규칙이라는 첫 문장', text.includes('R1~R13은 kofiu-harness가 의심 거래를 찾는 13개 번호 탐지 규칙입니다'));
+    check('4묶음 안내', text.includes('4묶음') && text.includes('현금 구조화') && text.includes('계좌·이체 우회') && text.includes('가상자산·신규·해외') && text.includes('자체감사 CTR·CDD'));
+    check('하위 변형까지 17개', text.includes('17개'));
+    check('묶음별 규칙(R1b·R1c·R2·R6·R12·R13)', ['R1b', 'R1c', 'R2', 'R6', 'R12', 'R13'].every((s) => text.includes(s)));
+    check('마무리 문장', text.includes('경보마다 근거 조문·대응 절차·오탐 사유를 함께 제시합니다.'));
+    check('예전 오답(임계값 15종·민감도 프리셋) 아님', !aiBody.includes('임계값 15종') && !aiBody.includes('민감도 표준'));
+    check('답변 잘림 없음(940자 이내)', !text.includes('…\\n') && text.length < 930, `${text.length}자`);
+
+    const tuning = await skill('R1~R13 규칙을 바꿀 수 있나요?', UID3);
+    const tt = allText(tuning.json);
+    check('조정 질문은 기존 fiu-3 답변 유지', tt.includes('임계값 15종') && tt.includes('3기관 프리셋'));
+
+    const str = await skill('STR이 뭐야', UID3);
+    const st = allText(str.json);
+    check('"STR이 뭐야" → 의심거래보고 정의 답변', st.includes('의심거래보고') && st.includes('특정금융정보법 제4조'));
+
+    for (const [q, expect] of [
+      ['무전송이 뭐야', '무전송'],
+      ['하네스가 뭐야', '하네스'],
+      ['MCP가 뭐야', 'MCP'],
+    ]) {
+      const r = await skill(q, UID3);
+      const rt = allText(r.json);
+      check(`자주 나올 질문 ${JSON.stringify(q)} → 엉뚱하지 않은 답변`, rt.includes('AI 1차 답변') && rt.includes(expect), rt.slice(0, 70));
+    }
   });
 
   /* 9. 웹 목록에 반영 */

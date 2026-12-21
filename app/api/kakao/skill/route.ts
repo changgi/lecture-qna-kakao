@@ -123,26 +123,31 @@ async function answerAsQuestion(
   utterance: string,
   uid: string,
   base: string,
-  fromPending = false
+  fromPending = false,
+  persist = true
 ): Promise<SkillResponse> {
   const topic = TOPIC_MAP[topicId];
   const ai = await answerQuestion(topicId, utterance);
-  const id = await nextId();
-  const question: Question = {
-    id,
-    topicId,
-    userKey: uid,
-    nickname: anonNickname(uid),
-    text: utterance,
-    createdAt: new Date().toISOString(),
-    kind: 'audience',
-    ai,
-    pinned: false,
-    answered: false,
-  };
-  await saveQuestion(question);
+  if (persist) {
+    const id = await nextId();
+    const question: Question = {
+      id,
+      topicId,
+      userKey: uid,
+      nickname: anonNickname(uid),
+      text: utterance,
+      createdAt: new Date().toISOString(),
+      kind: 'audience',
+      ai,
+      pinned: false,
+      answered: false,
+    };
+    await saveQuestion(question);
+  }
 
-  const related = retrieve(topicId, utterance, 2).filter((r) => r.score >= 0.2);
+  const related = retrieve(topicId, utterance, 3)
+    .filter((r) => r.score >= 0.2 && r.entry.id !== ai.matchedFaqId)
+    .slice(0, 2);
   const relatedLine =
     ai.source !== 'llm' && related.length
       ? `\n\n관련 예상 Q&A: ${related.map((r) => r.entry.summary).join(' · ')}`
@@ -329,7 +334,7 @@ async function handle(
       menuQuickReplies()
     );
   }
-  return answerAsQuestion(linked, utterance, uid, base, false);
+  return answerAsQuestion(linked, utterance, uid, base, false, params.dryRun !== '1');
 }
 
 export async function POST(req: Request) {

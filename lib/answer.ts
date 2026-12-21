@@ -1,5 +1,6 @@
 import type { AiAnswer, FaqEntry, TopicId } from './types';
 import { FAQ, FAQ_BY_ID, TOPIC_MAP, faqOfTopic } from './topics';
+import { directFaqId } from './intents';
 
 /**
  * AI 1차 답변.
@@ -64,6 +65,18 @@ export function retrieve(topicId: TopicId, query: string, limit = 3): { entry: F
 }
 
 function kbAnswer(topicId: TopicId, text: string, startedAt: number): AiAnswer {
+  // 정의 질문(예: "R1-13은 무엇이죠?")은 점수 검색보다 먼저 해당 FAQ로 정확히 연결
+  const directedId = directFaqId(topicId, text);
+  const directed = directedId ? FAQ_BY_ID[directedId] : undefined;
+  if (directed) {
+    return {
+      text: directed.a,
+      source: 'kb',
+      matchedFaqId: directed.id,
+      latencyMs: Date.now() - startedAt,
+    };
+  }
+
   const ranked = retrieve(topicId, text, 3);
   const best = ranked[0];
 

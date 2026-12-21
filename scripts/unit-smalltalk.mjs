@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 
 import { compact, detectSmallTalk, isGreeting, matchLectureIntent } from '../lib/smalltalk.ts';
+import { directFaqId } from '../lib/intents.ts';
 import { FAQ, FAQ_BY_ID, SUBTOPICS, TOPICS, findSubtopic, subtopicsOfTopic } from '../lib/topics.ts';
 import {
   DRIVE_FOLDER_URL,
@@ -141,7 +142,52 @@ check('세부 주제 id 유일 · faqIds 모두 존재', () => {
     assert.ok(findSubtopic(s.id), s.id);
   }
 });
-check('예상 Q&A 24문항 그대로', () => assert.equal(FAQ.length, 24));
+check('예상 Q&A 26문항 그대로', () => assert.equal(FAQ.length, 26));
+
+console.log('\x1b[1m3-b. R1~R13 · STR 정의 질문 라우팅\x1b[0m');
+const DIRECT_CASES = [
+  ['R1-13은 무엇이죠?', 'fiu-7'],
+  ['R1~R13이 뭐예요?', 'fiu-7'],
+  ['R1~R13 탐지 규칙이 뭔가요', 'fiu-7'],
+  ['R13이 뭐야', 'fiu-7'],
+  ['R1이 뭐야?', 'fiu-7'],
+  ['탐지 규칙이 뭐예요?', 'fiu-7'],
+  ['탐지규칙 목록 알려줘', 'fiu-7'],
+  ['룰 목록', 'fiu-7'],
+  ['규칙이 뭐예요?', 'fiu-7'],
+  ['STR이 뭐야', 'fiu-8'],
+  ['STR 알려줘', 'fiu-8'],
+  ['의심거래보고가 무엇인가요?', 'fiu-8'],
+];
+for (const [text, expected] of DIRECT_CASES) {
+  check(`직접 라우팅 ${JSON.stringify(text)} → ${expected}`, () => assert.equal(directFaqId('fiu', text), expected));
+}
+const DIRECT_NULL = [
+  'R1~R13 규칙을 바꿀 수 있나요?',
+  'R1~R13 임계값을 조정하고 싶어요',
+  'R1~R13에 없는 새로운 패턴이 발견되면 규칙을 추가할 수 있나요?',
+  'MCP가 뭐야',
+  '무전송이 뭐야',
+  '하네스가 뭐야',
+  '빈칸 추정 정확도가 궁금해요',
+];
+for (const text of DIRECT_NULL) {
+  check(`조정 질문·타 주제는 직접 라우팅 안 함: ${JSON.stringify(text)}`, () => assert.equal(directFaqId('fiu', text), null));
+}
+check('규칙 정의 질문도 고문서 강의에서는 fiu-7로 보내지 않음', () => {
+  assert.equal(directFaqId('archive', '규칙이 뭐예요?'), null);
+});
+check('fiu-7 R1~R13 답변 — 13개·4묶음·17개·묶음별 규칙·마무리 문장', () => {
+  const a = FAQ_BY_ID['fiu-7'].a;
+  for (const s of ['13개 번호 탐지 규칙', '4묶음', '17개', 'R1b', 'R1c', 'R2', 'R6', 'R12', 'R13', 'CTR', 'CDD', '특금법', '위험기반접근(RBA)', '근거 조문·대응 절차·오탐 사유']) {
+    assert.ok(a.includes(s), `누락: ${s}`);
+  }
+  assert.ok(a.length <= 800, `답변 길이 ${a.length}자 (카톡 한 장 한도)`);
+});
+check('fiu-8 STR 답변 — 의심거래보고·특금법 제4조·FIU', () => {
+  const a = FAQ_BY_ID['fiu-8'].a;
+  for (const s of ['의심거래보고', '특정금융정보법 제4조', '금융정보분석원', '누설']) assert.ok(a.includes(s), `누락: ${s}`);
+});
 
 console.log('\x1b[1m4. 공지·자료·링크 키워드 블록\x1b[0m');
 const RESOURCE_CASES = [
