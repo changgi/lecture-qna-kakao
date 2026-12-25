@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Unit — smalltalk · lecture intent · topics (101)
+        run: node scripts/unit-smalltalk.mjs
+      - name: Start server
+        run: |
+          npm run start > /tmp/next.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/api/health > /dev/null; then
+              echo "server ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "server did not start"; cat /tmp/next.log; exit 1
+      - name: E2E — kakao skill → board → host answer → my questions (131)
+        run: env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY node scripts/e2e.mjs http://127.0.0.1:3000

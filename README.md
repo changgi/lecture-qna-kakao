@@ -147,3 +147,4 @@ node scripts/e2e.mjs http://127.0.0.1:3000
 - 스스로 검증: `.claude/skills/verify/SKILL.md` + `.claude/skills/verify/verify.recipe.json` (`build` → `launch` → `checks` 7 → `budgets`)
 - 감사·실행: `python3 <툴킷>/skills/agentic-repo-standard/scripts/repo_standard.py lint --project .` · `run --project .`
 - 2026-12-25 실측: `lint` 18.0 → **100.0 / 100**, `run` **PASS** · `ready_ms` 1천 ms대 · `ci_p90_minutes` 는 못 잼(GitHub Actions 워크플로 없음)
+- GitHub Actions CI: `ci/github-workflows/ci.yml` 에 보존 — GitHub App 에 `workflows` 권한이 없어 `.github/workflows/ci.yml` 로는 푸시가 거부된다(2026-12-25). GitHub 웹 편집기에서 `.github/workflows/ci.yml` 로 복사하면 `ci` 워크플로(단위 101 · `next build` · E2E 131)가 돈다.
