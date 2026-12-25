@@ -1,0 +1,79 @@
+{
+  "schema": "verify-recipe.v1",
+  "project": "lecture-qna-kakao",
+  "stack": "nextjs",
+  "build": [
+    "export PATH=\"$HOME/.node/$(ls \"$HOME/.node\" 2>/dev/null | head -1)/bin:$PATH\" && npm ci",
+    "export PATH=\"$HOME/.node/$(ls \"$HOME/.node\" 2>/dev/null | head -1)/bin:$PATH\" && npm run build"
+  ],
+  "launch": {
+    "command": "export PATH=\"$HOME/.node/$(ls \"$HOME/.node\" 2>/dev/null | head -1)/bin:$PATH\" && env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY npm run start",
+    "port": 3000,
+    "health_url": "http://127.0.0.1:3000/api/health",
+    "ready_timeout_s": 60
+  },
+  "checks": [
+    {
+      "name": "home-200",
+      "command": "curl -s -o /dev/null -w \"%{http_code}\" http://127.0.0.1:3000/",
+      "expect": {
+        "exit_code": 0,
+        "contains": "200"
+      }
+    },
+    {
+      "name": "health-ok",
+      "command": "curl -s http://127.0.0.1:3000/api/health",
+      "expect": {
+        "exit_code": 0,
+        "contains": "\"ok\":true"
+      }
+    },
+    {
+      "name": "health-kb-mode",
+      "command": "curl -s http://127.0.0.1:3000/api/health",
+      "expect": {
+        "exit_code": 0,
+        "contains": "\"llm\":\"knowledge-base-only\""
+      }
+    },
+    {
+      "name": "kakao-skill-get",
+      "command": "curl -s http://127.0.0.1:3000/api/kakao/skill",
+      "expect": {
+        "exit_code": 0,
+        "contains": "\"version\":\"2.0\""
+      }
+    },
+    {
+      "name": "host-delete-401",
+      "command": "curl -s -o /dev/null -w \"%{http_code}\" -X DELETE http://127.0.0.1:3000/api/questions",
+      "expect": {
+        "exit_code": 0,
+        "contains": "401"
+      }
+    },
+    {
+      "name": "unit-smalltalk",
+      "command": "export PATH=\"$HOME/.node/$(ls \"$HOME/.node\" 2>/dev/null | head -1)/bin:$PATH\" && node scripts/unit-smalltalk.mjs",
+      "expect": {
+        "exit_code": 0,
+        "contains": "101 통과 · 0 실패"
+      }
+    },
+    {
+      "name": "e2e",
+      "command": "export PATH=\"$HOME/.node/$(ls \"$HOME/.node\" 2>/dev/null | head -1)/bin:$PATH\" && env -u OPENAI_API_KEY -u ANTHROPIC_API_KEY node scripts/e2e.mjs http://127.0.0.1:3000",
+      "expect": {
+        "exit_code": 0,
+        "contains": "131 통과 · 0 실패"
+      }
+    }
+  ],
+  "budgets": {
+    "ready_ms": 5000,
+    "ci_p90_minutes": 5
+  },
+  "timeout_s": 900,
+  "skip_policy": "fail"
+}

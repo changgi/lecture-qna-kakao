@@ -132,11 +132,18 @@ node scripts/e2e.mjs http://127.0.0.1:3000
 
 ## 검증
 
-- `node scripts/unit-smalltalk.mjs` — 잡담 필터·강의 선택 의도·강의/세부 주제 데이터 단위 점검(51항목)
-- `node scripts/e2e.mjs <BASE_URL>` — 강의 선택·잡담 필터·세부 주제·질문→AI 답변→저장→강사 답변→`내 질문 확인` 16단계 실호출
+- `node scripts/unit-smalltalk.mjs` — 잡담 필터·강의 선택 의도·강의/세부 주제 데이터 단위 점검(101항목)
+- `node scripts/e2e.mjs <BASE_URL>` — 강의 선택·잡담 필터·세부 주제·질문→AI 답변→저장→강사 답변→`내 질문 확인` 16단계 실호출(131항목). 지식베이스 문장을 정확히 비교하므로 `OPENAI_API_KEY` 가 있는 환경에서는 `env -u OPENAI_API_KEY node scripts/e2e.mjs …` 로 키를 비우고 돌린다.
 
 1. `/api/health` · 2. 스킬 GET · 3. 인사→주제 카드 · 4. 주제 연결 · 5. 예상 Q&A 카드 · 6. 예상 Q&A
 답변 · 7. 질문→AI 답변 · 8. DB 저장·익명성 · 9. PIN 로그인 · 10. 강사 답변 · 11. 고정 · 12. 미인증
 차단(401) · 13. 카톡 `내 질문 확인`에서 강사 답변 조회 · 14. 보드 최종 상태 · 15. 화면·QR
 
 결과는 `e2e-report.json` 에 남습니다.
+
+### 에이전틱 저장소 표준
+
+- 원칙 문서: `docs/PRODUCT.md` · `DESIGN.md` · `docs/SECURITY.md` · `docs/WEEKLY_MAINTENANCE.md`
+- 스스로 검증: `.claude/skills/verify/SKILL.md` + `.claude/skills/verify/verify.recipe.json` (`build` → `launch` → `checks` 7 → `budgets`)
+- 감사·실행: `python3 <툴킷>/skills/agentic-repo-standard/scripts/repo_standard.py lint --project .` · `run --project .`
+- 2026-12-25 실측: `lint` 18.0 → **100.0 / 100**, `run` **PASS** · `ready_ms` 1천 ms대 · `ci_p90_minutes` 는 못 잼(GitHub Actions 워크플로 없음)
